@@ -442,6 +442,20 @@ async function main(): Promise<void> {
     seed: hashString(getPlayMapId()),
   });
 
+  // Deep snow (VISUAL.snow.enabled): the shell, the tracks field and the orb's furrow. Built before the warm-up below so its
+  // shader compiles with the rest, and it bakes (and fills the grass map again) here, behind the loading screen.
+  const snow = createSnowSystem({
+    scene,
+    renderer,
+    sun,
+    terrain,
+    onDepthChange: () => grassSystem?.refreshGrassDataMap(),
+    walkers: {
+      villagers: () => village?.sim.villagers,
+      sheepWithin: life.animals.hand.sheepWithin,
+    },
+  });
+
   const disposeProgression = initProgression({ skills, village });
   if (import.meta.env.DEV) setPerformancePropLodSource(propLodGroups);
 
@@ -621,18 +635,6 @@ async function main(): Promise<void> {
   const offHandHook = gameplay.handUi ? frameTick.addRenderHook(gameplay.handUi.frame) : () => {};
   // The runestones hang in the air: a bob and a slow turn, written into their matrices before the prop LOD uploads them.
   const offHoverHook = frameTick.addRenderHook(createLandmarkHover(propLodGroups).frame);
-  // Deep snow: the shell, the tracks field and the orb's furrow (VISUAL.snow.enabled; off by default while it is built up).
-  const snow = createSnowSystem({
-    scene,
-    renderer,
-    sun,
-    terrain,
-    onDepthChange: () => grassSystem?.refreshGrassDataMap(),
-    walkers: {
-      villagers: () => village?.sim.villagers,
-      sheepWithin: life.animals.hand.sheepWithin,
-    },
-  });
   // The shell and the prints follow the player, not the orb as drawn: the overview's cursor must not plough furrows.
   const offSnowHook = frameTick.addRenderHook((frameDelta) =>
     snow.update(frameDelta, player.position),

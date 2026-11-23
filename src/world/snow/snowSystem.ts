@@ -10,9 +10,9 @@ import { slopeRockDerivedFromNormalY } from '../terrain/config/terrainBiomeTunin
 import { bakeSnow } from './cpu/snowBake';
 import { setActiveSnowDepth, snowDepthAt } from './cpu/snowDepth';
 import { bankDecayTime, decayFactor, recentreAxis } from './cpu/snowFieldMath';
-import { walkStride } from './cpu/snowStride';
+import { type Sweep, sweepStep } from './cpu/snowStride';
 import { createSnowEmitters, type SnowEmitterSources } from './snowEmitters';
-import { createSnowField, MAX_BRUSHES_PER_FRAME } from './snowField';
+import { createSnowField } from './snowField';
 import { createSnowMaps } from './snowMaps';
 import { createSnowShellMaterial } from './snowShellMaterial';
 import { createSnowSurfaceMesh } from './snowSurfaceMesh';
@@ -37,6 +37,9 @@ export interface SnowSystem {
 }
 
 const NO_WALKERS: SnowEmitterSources = { villagers: () => null, sheepWithin: null };
+/** The orb's trail is drawn once it has moved this far (m), and a move over `JUMP_M` (a teleport) is one print, not a path. */
+const MIN_SWEEP_M = 0.002;
+const JUMP_M = 8;
 
 export function createSnowSystem(opts: {
   scene: Scene;
@@ -102,7 +105,6 @@ export function createSnowSystem(opts: {
     return bakeMs;
   };
 
-  let albedo: string = cfg.albedo;
   /** The field window's centre (NaN until the shell first runs) and the frame time not yet applied as fade. */
   const centre = { x: Number.NaN, z: Number.NaN };
   let bank = 0;
@@ -113,7 +115,8 @@ export function createSnowSystem(opts: {
   let brushesDrawn = 0;
   /** How much faster the prints fill in now: falling snow rebuilds them. */
   const snowfallPace = (): number => 1 + cfg.refill.snowfallMul * weatherLook.snow01;
-  const stamp = (x: number, z: number, dirX = headX, dirZ = headZ) =>
+  const sweep: Sweep = { dirX: 0, dirZ: 1, lenM: 0 };
+  const stamp = (x: number, z: number, dirX = headX, dirZ = headZ, lenM = 0) =>
     field.queue({
       x,
       z,
@@ -123,7 +126,17 @@ export function createSnowSystem(opts: {
       dirZ,
       depthM: cfg.orb.depthM,
       bermM: cfg.orb.bermM,
+      lenM,
     });
+
+  // On from the start: bake and publish the depth now (the loading screen hides it) and draw the shell in the shader warm-up,
+  // rather than on the first frame played.
+  surface.mesh.visible = cfg.enabled;
+  if (cfg.enabled) {
+    rebake();
+    publishDepth(true);
+    field.warmUp(opts.renderer);
+  }
 
   return {
     stamp,
@@ -146,12 +159,12 @@ export function createSnowSystem(opts: {
         bank += frameDelta * snowfallPace(); // time passes for the prints while the shell is off
         return;
       }
-      if (bakeMs === 0) rebake();
-      publishDepth(true);
-      if (cfg.albedo !== albedo) {
-        albedo = cfg.albedo;
-        material.uAlbedo.value.set(albedo);
+      if (bakeMs === 0) {
+        rebake();
+        field.warmUp(opts.renderer);
       }
+      publishDepth(true);
+      material.sync();
       material.uCam.value.set(orb.x, orb.z);
       // upkeep: recentre the window on the orb (clearing what entered) and fade the prints, in one pass
       const { snapM, hysteresisM } = cfg.field;
@@ -175,11 +188,12 @@ export function createSnowSystem(opts: {
       centre.x = next.x;
       centre.z = next.z;
       if (cfg.autoTrail) {
-        walkStride(lastPrint, orb, cfg.orb.strideM, MAX_BRUSHES_PER_FRAME, (x, z, dirX, dirZ) => {
-          headX = dirX;
-          headZ = dirZ;
-          stamp(x, z, dirX, dirZ);
-        });
+        // the way the orb went since the last frame as ONE swept brush: a trench with no steps in it, at any speed or fps
+        if (sweepStep(lastPrint, orb, MIN_SWEEP_M, JUMP_M, sweep)) {
+          headX = sweep.dirX;
+          headZ = sweep.dirZ;
+          stamp(orb.x, orb.z, sweep.dirX, sweep.dirZ, sweep.lenM);
+        }
       } else {
         lastPrint.x = Number.NaN;
       }

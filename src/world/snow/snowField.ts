@@ -37,6 +37,11 @@ export interface SnowBrush {
   /** Furrow depth and berm height (m). */
   depthM: number;
   bermM: number;
+  /**
+   * Length (m) swept back from (x, z) along the heading: the brush is the stretch of path since the last frame, not one
+   * print, so a mover leaves a continuous trench whatever its speed or the frame rate. Default 0 (a single print).
+   */
+  lenM?: number;
 }
 
 export interface SnowField {
@@ -58,6 +63,8 @@ export interface SnowField {
     keepDepression: number,
     keepBerm: number,
   ) => void;
+  /** Draws both passes once with no effect, so their pipelines compile now and not at the first print. */
+  warmUp: (renderer: WebGPURenderer) => void;
   dispose: () => void;
 }
 
@@ -81,13 +88,16 @@ export function createSnowField(windowM: number, res: number): SnowField {
 
   const uA = uniform(new Vector4()); // x, z, halfA, halfB
   const uB = uniform(new Vector4()); // dirX, dirZ, depth, berm
+  const uLen = uniform(0); // metres swept back along the heading
 
   const brush = Fn(() => {
     // wrapped offset of this texel's world point from the brush centre, in metres
     const d = fract(uv().mul(windowM).sub(uA.xy).div(windowM).add(0.5))
       .mul(windowM)
       .sub(windowM / 2);
-    const along = d.x.mul(uB.x).add(d.y.mul(uB.y));
+    const alongCentre = d.x.mul(uB.x).add(d.y.mul(uB.y));
+    // the part of the way along the heading that is outside the swept stretch [-len, 0]: 0 anywhere inside it
+    const along = alongCentre.sub(alongCentre.clamp(uLen.negate(), 0));
     const across = d.y.mul(uB.x).sub(d.x.mul(uB.y));
     const r = vec2(along.div(uA.z), across.div(uA.w)).length();
     // flat floor with a quick shoulder, and a ring of displaced snow just outside it
@@ -173,11 +183,13 @@ export function createSnowField(windowM: number, res: number): SnowField {
         for (const b of pending) {
           uA.value.set(b.x, b.z, b.halfA, b.halfB);
           uB.value.set(b.dirX, b.dirZ, b.depthM, b.bermM);
-          // only the texels the brush reaches (its depression and the berm ring), not the whole window
+          const len = b.lenM ?? 0;
+          uLen.value = len;
+          // only the texels the brush reaches (its depression and the berm ring), around the middle of the swept stretch
           for (const [x, y, w, h] of brushRects(
-            b.x,
-            b.z,
-            BRUSH_REACH * Math.max(b.halfA, b.halfB),
+            b.x - b.dirX * len * 0.5,
+            b.z - b.dirZ * len * 0.5,
+            BRUSH_REACH * Math.max(b.halfA, b.halfB) + len * 0.5,
             windowM,
             res,
           )) {
@@ -195,6 +207,22 @@ export function createSnowField(windowM: number, res: number): SnowField {
       uTo.value.set(to.x, to.z);
       uKeep.value.set(keepDepression, keepBerm);
       intoField(renderer, () => upkeepQuad.render(renderer));
+    },
+    warmUp: (renderer) => {
+      // a brush of depth 0 under max blending and a keep factor of 1 under dst * src both leave the field as it was
+      uA.value.set(0, 0, 1, 1);
+      uB.value.set(0, 1, 0, 0);
+      uLen.value = 0;
+      uFrom.value.set(0, 0);
+      uTo.value.set(0, 0);
+      uKeep.value.set(1, 1);
+      intoField(renderer, () => {
+        target.scissorTest = true;
+        target.scissor.set(0, 0, 1, 1);
+        quad.render(renderer);
+        target.scissorTest = false;
+        upkeepQuad.render(renderer);
+      });
     },
     dispose: () => {
       material.dispose();

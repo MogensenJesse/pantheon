@@ -10,6 +10,42 @@ export interface StridePoint {
   z: number;
 }
 
+/** One stretch of path as a single brush: unit heading and the length swept back from the end point (0 = a single print). */
+export interface Sweep {
+  dirX: number;
+  dirZ: number;
+  lenM: number;
+}
+
+/**
+ * The path from `last` to `to` as one swept brush written to `out`, and `last` moves to `to`. Nothing (false) until the mover
+ * is at least `minM` from `last` (it keeps counting from there, so a slow crawl still draws), and at the start (a NaN x in
+ * `last`, which is only set). A move over `jumpM` was a teleport, not a path: a single print at the end (`lenM` 0).
+ */
+export function sweepStep(
+  last: StridePoint,
+  to: StridePoint,
+  minM: number,
+  jumpM: number,
+  out: Sweep,
+): boolean {
+  if (Number.isNaN(last.x)) {
+    last.x = to.x;
+    last.z = to.z;
+    return false;
+  }
+  const dx = to.x - last.x;
+  const dz = to.z - last.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < minM) return false;
+  out.dirX = dx / dist;
+  out.dirZ = dz / dist;
+  out.lenM = dist > jumpM ? 0 : dist;
+  last.x = to.x;
+  last.z = to.z;
+  return true;
+}
+
 /**
  * Emits the prints between `last` and `to` (heading = direction of travel) and advances `last` to the last one.
  * `last` with a NaN x means no print yet: `to` becomes the start and nothing is emitted. Returns the count.

@@ -2,9 +2,10 @@
 //
 // Level l is a square ring of `cells` x `cells` cells of size `cellM * 2^l` with a hole in the middle that the finer level
 // covers. Every vertex carries its level's cell size (`aCell`): the vertex shader adds the camera position snapped to that
-// size, so each level's lattice is fixed in the world and nothing swims. The levels snap independently, so a hole edge can
-// sit up to 0.75 cell off the finer level's edge; the hole is one cell smaller than the finer level's extent to cover that,
-// and the thin overlap draws the same surface twice. Pure: no imports.
+// size, so each level's lattice is fixed in the world. The levels snap independently, so a hole edge can sit up to 0.75 cell
+// off the finer level's edge; the hole is one cell smaller than the finer level's extent to cover that. Where a level ends,
+// its vertices have slid (geomorph, by the orb's exact distance) onto the next level's surface, so the overlap draws the
+// same surface twice and a re-snap as the orb moves changes nothing you can see. Pure: no imports.
 
 export interface ClipmapSpec {
   /** Levels, finest first. */
@@ -69,7 +70,30 @@ export function buildClipmapArrays(spec: ClipmapSpec): ClipmapArrays {
 export const clipmapExtentM = (spec: ClipmapSpec): number =>
   (spec.cells / 2) * levelCell(spec, spec.levels - 1);
 
-/** Whether some level draws world point (px, pz) when the clipmap follows (camX, camZ); the shader's snapping, replayed. */
+/** Whether level `l` draws world point (px, pz) when the clipmap follows (camX, camZ); the shader's snapping, replayed. */
+export function clipmapLevelDraws(
+  spec: ClipmapSpec,
+  l: number,
+  camX: number,
+  camZ: number,
+  px: number,
+  pz: number,
+): boolean {
+  const hole = clipmapHoleHalf(spec.cells);
+  const c = levelCell(spec, l);
+  const sx = Math.floor(camX / c + 0.5) * c;
+  const sz = Math.floor(camZ / c + 0.5) * c;
+  const a = Math.floor((px - sx) / c) + spec.cells / 2;
+  const b = Math.floor((pz - sz) / c) + spec.cells / 2;
+  if (a < 0 || b < 0 || a >= spec.cells || b >= spec.cells) return false;
+  return !(
+    l > 0 &&
+    Math.abs(a + 0.5 - spec.cells / 2) < hole &&
+    Math.abs(b + 0.5 - spec.cells / 2) < hole
+  );
+}
+
+/** Whether some level draws world point (px, pz) when the clipmap follows (camX, camZ). */
 export function clipmapCovers(
   spec: ClipmapSpec,
   camX: number,
@@ -77,22 +101,58 @@ export function clipmapCovers(
   px: number,
   pz: number,
 ): boolean {
-  const hole = clipmapHoleHalf(spec.cells);
   for (let l = 0; l < spec.levels; l++) {
-    const c = levelCell(spec, l);
-    const sx = Math.floor(camX / c + 0.5) * c;
-    const sz = Math.floor(camZ / c + 0.5) * c;
-    const a = Math.floor((px - sx) / c) + spec.cells / 2;
-    const b = Math.floor((pz - sz) / c) + spec.cells / 2;
-    if (a < 0 || b < 0 || a >= spec.cells || b >= spec.cells) continue;
-    if (
-      l > 0 &&
-      Math.abs(a + 0.5 - spec.cells / 2) < hole &&
-      Math.abs(b + 0.5 - spec.cells / 2) < hole
-    ) {
-      continue;
-    }
-    return true;
+    if (clipmapLevelDraws(spec, l, camX, camZ, px, pz)) return true;
   }
   return false;
+}
+
+/**
+ * Geomorph band, in the level's own cells from the orb (max of |dx|, |dz|). The next level can start drawing 29 cells out
+ * (its hole is 30 of these cells and its centre snaps up to one cell off the orb), so the morph is done by 28; the level
+ * itself reaches at least 31.5 cells, and the one inside it is fully morphed by 14 of these cells, before this one starts.
+ */
+export const MORPH_START_CELLS = 20;
+export const MORPH_END_CELLS = 28;
+
+/**
+ * Height of level `l`'s mesh at world (px, pz) with the shader's geomorph: each vertex slides from `height(x, z, cell)` (the
+ * surface a level with that cell size gives at a point) onto the next level's triangle under it, then the triangle is
+ * interpolated. Every cell is split along its (x1, z0)-(x0, z1) diagonal, as `buildClipmapArrays` indexes it.
+ */
+export function clipmapHeightAt(
+  spec: ClipmapSpec,
+  l: number,
+  camX: number,
+  camZ: number,
+  px: number,
+  pz: number,
+  height: (x: number, z: number, cell: number) => number,
+): number {
+  const c = levelCell(spec, l);
+  const vertex = (vx: number, vz: number): number => {
+    const ox = Math.abs(Math.round(vx / c)) % 2;
+    const oz = Math.abs(Math.round(vz / c)) % 2;
+    const coarse =
+      (height(vx + ox * c, vz - oz * c, 2 * c) + height(vx - ox * c, vz + oz * c, 2 * c)) / 2;
+    const away = Math.max(Math.abs(vx - camX), Math.abs(vz - camZ)) / c;
+    const t = Math.min(
+      1,
+      Math.max(0, (away - MORPH_START_CELLS) / (MORPH_END_CELLS - MORPH_START_CELLS)),
+    );
+    const morph = l < spec.levels - 1 ? t : 0;
+    return height(vx, vz, c) * (1 - morph) + coarse * morph;
+  };
+  const x0 = Math.floor(px / c) * c;
+  const z0 = Math.floor(pz / c) * c;
+  const u = (px - x0) / c;
+  const v = (pz - z0) / c;
+  const h10 = vertex(x0 + c, z0);
+  const h01 = vertex(x0, z0 + c);
+  if (u + v <= 1) {
+    const h00 = vertex(x0, z0);
+    return h00 + u * (h10 - h00) + v * (h01 - h00);
+  }
+  const h11 = vertex(x0 + c, z0 + c);
+  return h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
 }

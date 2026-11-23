@@ -20,6 +20,41 @@ const GROUPS: ConfigGroup[] = [
     colors: [['albedo', 'Snow colour']],
   },
   {
+    title: 'Surface texture',
+    hint: 'Keeps the snow from looking like smooth clay. The swell is a soft wind-made undulation (wavelength in m), the grain fine powder; the slopes say how steep they get (0.1 = gentle). Hollows of the swell are a little darker. Light wrap softens where the sun stops reaching (0 = plain diffuse). The furrow stays smooth; everything fades out with distance.',
+    open: true,
+    root: S.texture,
+    rows: [
+      ['driftM', 'Swell wavelength (m)', 0.3, 8, 0.1, 1],
+      ['driftSlope', 'Swell slope', 0, 0.6, 0.01, 2],
+      ['grainM', 'Grain wavelength (m)', 0.04, 0.8, 0.01, 2],
+      ['grainSlope', 'Grain slope', 0, 1, 0.01, 2],
+      ['hollowShade', 'Hollows darker by', 0, 0.5, 0.01, 2],
+      ['wrap', 'Light wrap', 0, 1, 0.05, 2],
+      ['fadeNearM', 'Fade starts at (m)', 5, 100, 1, 0],
+      ['fadeFarM', 'Gone by (m)', 10, 200, 1, 0],
+    ],
+  },
+  {
+    title: 'Glints',
+    hint: 'Sparkles where the sun glances off ice crystals into the eye: they flash as the view moves. A speck flashes when its crystal faces halfway between the sun and the eye: about 1 minus Tightness of the specks at a time (closer to 1 = fewer). Crystal spread 1 = they face any way; lower = they lean with the surface and flash only at glancing angles. Strength 0 turns them off.',
+    root: S.glints,
+    rows: [
+      ['strength', 'Strength (sun brightness)', 0, 40, 0.5, 1],
+      ['cellM', 'Cell size (m)', 0.01, 0.3, 0.005, 3],
+      ['spread', 'Crystal spread', 0, 1, 0.05, 2],
+      ['tightness', 'Tightness', 0.95, 0.9999, 0.0001, 4],
+      ['fadeNearM', 'Fade starts at (m)', 1, 60, 1, 0],
+      ['fadeFarM', 'Gone by (m)', 2, 120, 1, 0],
+    ],
+  },
+  {
+    title: 'Far snow',
+    hint: 'The far rings of the shell lie flat between points 8 to 32 m apart, so they dip under the faceted terrain, which then hides the snow: it pops in as you come closer and swims as you move. The lift raises every ring by this many metres per metre of its cell size (0 = off).',
+    open: true,
+    rows: [['shellLift', 'Lift per metre of cell', 0, 0.4, 0.01, 2]],
+  },
+  {
     title: 'Thickness',
     hint: 'Baked into the hull: let go of the slider to re-bake.',
     open: true,
@@ -51,7 +86,6 @@ const GROUPS: ConfigGroup[] = [
       ['halfB', 'Half width (m)', 0.1, 1, 0.01],
       ['depthM', 'Depth (m)', 0.05, 0.8, 0.01],
       ['bermM', 'Berm height (m)', 0, 0.3, 0.01],
-      ['strideM', 'Stride between stamps (m)', 0.1, 1, 0.01],
     ],
   },
   {
@@ -114,7 +148,7 @@ export function initDevPanelSnow(panel: HTMLDivElement): () => void {
   return mountConfigSection(panel, {
     hostId: 'dev-section-snow',
     title: 'Snow',
-    hint: 'Deep snow you wade through: a soft shell over the whole map where the terrain snows, with the orb ploughing a furrow. Off by default. The prints fill back in over minutes (Refill).',
+    hint: 'Deep snow you wade through: a soft shell over the whole map where the terrain snows, with the orb ploughing a furrow. On by default (the first checkbox below). The prints fill back in over minutes (Refill).',
     idPrefix: 'dev-snow',
     root: S,
     groups: GROUPS,

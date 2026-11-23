@@ -12,7 +12,9 @@ import {
   buildClipmapArrays,
   clipmapCovers,
   clipmapExtentM,
+  clipmapHeightAt,
   clipmapHoleHalf,
+  clipmapLevelDraws,
 } from '../../../src/world/snow/cpu/snowClipmap.ts';
 import {
   setActiveSnowDepth,
@@ -28,7 +30,7 @@ import {
   windowWorld,
 } from '../../../src/world/snow/cpu/snowFieldMath.ts';
 import { triNoise3D } from '../../../src/world/snow/cpu/snowNoise.ts';
-import { walkStride } from '../../../src/world/snow/cpu/snowStride.ts';
+import { sweepStep, walkStride } from '../../../src/world/snow/cpu/snowStride.ts';
 import { check, finish } from '../lib/check.ts';
 
 const HEIGHT_SCALE = 350;
@@ -195,6 +197,47 @@ await check('clipmap: triangle count, indices, and every point near the camera i
   }
 });
 
+await check(
+  'clipmap geomorph: where two levels overlap they draw the same surface, wherever the orb is',
+  () => {
+    const spec = { levels: 9, cells: 64, cellM: 0.125 };
+    // any ground will do, plus a lift that grows with the cell size like the shader's
+    const height = (x: number, z: number, cell: number) =>
+      3 * Math.sin(x * 0.37) + 2 * Math.cos(z * 0.21 + x * 0.05) + 0.15 * cell;
+    let seed = 777;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    let overlaps = 0;
+    for (let t = 0; t < 300; t++) {
+      const camX = (rand() - 0.5) * 1600;
+      const camZ = (rand() - 0.5) * 1600;
+      for (let l = 0; l < spec.levels - 1; l++) {
+        const c = spec.cellM * 2 ** l;
+        for (let s = 0; s < 40; s++) {
+          // a point on a square ring 28 to 33 of the level's cells out: where it ends and the next one begins
+          const r = (28 + rand() * 5) * c;
+          const along = (rand() * 2 - 1) * r;
+          const side = Math.floor(rand() * 4);
+          const px = camX + (side === 0 ? r : side === 1 ? -r : along);
+          const pz = camZ + (side === 2 ? r : side === 3 ? -r : along);
+          if (!clipmapLevelDraws(spec, l, camX, camZ, px, pz)) continue;
+          if (!clipmapLevelDraws(spec, l + 1, camX, camZ, px, pz)) continue;
+          overlaps++;
+          const fine = clipmapHeightAt(spec, l, camX, camZ, px, pz, height);
+          const coarse = clipmapHeightAt(spec, l + 1, camX, camZ, px, pz, height);
+          assert.ok(
+            Math.abs(fine - coarse) < 1e-6,
+            `level ${l} ${fine} vs ${coarse} at ${px},${pz} (cam ${camX},${camZ})`,
+          );
+        }
+      }
+    }
+    assert.ok(overlaps > 2000, `only ${overlaps} overlapping points`);
+  },
+);
+
 await check('field window: stays within the hysteresis, snaps to the lattice when left', () => {
   assert.equal(recentreAxis(Number.NaN, 13.3, 2, 8), 14);
   assert.equal(recentreAxis(14, 21.9, 2, 8), 14); // 7.9 m off: stays
@@ -348,6 +391,43 @@ await check(
     walkStride(last, { x: 300, z: 0 }, stride, 24, (x, z) => jump.push([x, z]));
     assert.deepEqual(jump, [[300, 0]]);
     assert.deepEqual(last, { x: 300, z: 0 });
+  },
+);
+
+await check(
+  'orb trail sweep: the stretches chain into the whole path at any frame rate, a teleport is one print',
+  () => {
+    for (const frameM of [0.004, 0.06, 0.74, 5]) {
+      const last = { x: Number.NaN, z: 0 };
+      const out = { dirX: 0, dirZ: 0, lenM: 0 };
+      assert.equal(sweepStep(last, { x: 10, z: 20 }, 0.002, 8, out), false, 'the start only sets');
+      let x = 10;
+      let z = 20;
+      let swept = 0;
+      let endX = 10;
+      let endZ = 20;
+      for (let f = 0; f < 300; f++) {
+        x += frameM * 0.6;
+        z += frameM * 0.8;
+        if (sweepStep(last, { x, z }, 0.002, 8, out)) {
+          // each stretch starts where the last one ended and points along the way travelled
+          const startX = x - out.dirX * out.lenM;
+          const startZ = z - out.dirZ * out.lenM;
+          assert.ok(Math.hypot(startX - endX, startZ - endZ) < 1e-9, `gap at frame ${f}`);
+          assert.ok(Math.abs(out.dirX - 0.6) < 1e-9 && Math.abs(out.dirZ - 0.8) < 1e-9);
+          swept += out.lenM;
+          endX = x;
+          endZ = z;
+        }
+      }
+      assert.ok(Math.abs(swept - Math.hypot(x - 10, z - 20)) < 1e-6 + 0.002, `${frameM}: ${swept}`);
+    }
+    const last = { x: 0, z: 0 };
+    const out = { dirX: 0, dirZ: 0, lenM: 1 };
+    assert.equal(sweepStep(last, { x: 0.001, z: 0 }, 0.002, 8, out), false, 'below the minimum');
+    assert.equal(sweepStep(last, { x: 0, z: 300 }, 0.002, 8, out), true);
+    assert.equal(out.lenM, 0, 'a jump is one print');
+    assert.deepEqual(last, { x: 0, z: 300 });
   },
 );
 
