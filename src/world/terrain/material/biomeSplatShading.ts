@@ -29,13 +29,8 @@ import {
   terrainGridUv,
   terrainMapUv,
 } from '../tsl/biomeAtlasUv';
-import { computeSnowWeight } from '../tsl/snowDistributionTsl';
 import { applyTerrainBiomeDebugOverlay } from '../tsl/terrainBiomeDebugTsl';
-import {
-  convexAlbedoMulTsl,
-  mixSlopeRockWeightTsl,
-  slopeRockDerivedTsl,
-} from '../tsl/terrainPackMapsTsl';
+import { convexAlbedoMulTsl, mixSlopeRockWeightTsl } from '../tsl/terrainPackMapsTsl';
 import { stylizePaletteRamps } from '../tsl/terrainStylizeColorTsl';
 import {
   applyTerrainStylizeLighting,
@@ -52,10 +47,6 @@ export interface BiomeSplatShadingInputs {
   textures: TerrainTextureSet;
   vSurfaceWorldXZ: TslNode;
   chiseledWorldNormalAtWorldXZ: TslNode;
-  /** Knife face N — snow coverage (constant per facet). */
-  knifeWorldNormalAtWorldXZ: TslNode;
-  /** Triangle centroid XZ — snow height/noise. */
-  chiseledFaceCentroidXZAtWorldXZ: TslNode;
   chiseledWorldYAtWorldXZ: TslNode;
   macroSlopeAtWorldXZ: TslNode;
   /**
@@ -76,8 +67,6 @@ export function buildBiomeSplatShading(inputs: BiomeSplatShadingInputs): BiomeSp
     textures,
     vSurfaceWorldXZ,
     chiseledWorldNormalAtWorldXZ,
-    knifeWorldNormalAtWorldXZ,
-    chiseledFaceCentroidXZAtWorldXZ,
     chiseledWorldYAtWorldXZ,
     macroSlopeAtWorldXZ,
     simpleShading = false,
@@ -106,7 +95,6 @@ export function buildBiomeSplatShading(inputs: BiomeSplatShadingInputs): BiomeSp
     uPropAoStrength,
     uPropAoSunStrength,
     uWorldSize,
-    uHeightScale,
     uUseConvexMap,
     uConvexRidgeLight,
     paletteSun,
@@ -131,7 +119,6 @@ export function buildBiomeSplatShading(inputs: BiomeSplatShadingInputs): BiomeSp
   const idxMountain = float(TERRAIN_ATLAS_BIOME_INDEX.mountain);
   const idxPath = float(TERRAIN_ATLAS_BIOME_INDEX.path);
   const idxMeadow = float(TERRAIN_ATLAS_BIOME_INDEX.meadow);
-  const idxSnow = float(TERRAIN_ATLAS_BIOME_INDEX.snow);
   const idxRock = float(TERRAIN_ATLAS_BIOME_INDEX.rock);
   const idxWater = float(TERRAIN_ATLAS_BIOME_INDEX.water);
 
@@ -166,7 +153,6 @@ export function buildBiomeSplatShading(inputs: BiomeSplatShadingInputs): BiomeSp
     const forestGrads = biomeAtlasTileGrads(worldXZ, repeat.forest).toVar();
     const hillsGrads = biomeAtlasTileGrads(worldXZ, repeat.hills).toVar();
     const mountainGrads = biomeAtlasTileGrads(worldXZ, repeat.mountain).toVar();
-    const snowGrads = biomeAtlasTileGrads(worldXZ, repeat.snow).toVar();
     const meadowGrads = biomeAtlasTileGrads(worldXZ, repeat.meadow).toVar();
     const rockGrads = biomeAtlasTileGrads(worldXZ, repeat.rock).toVar();
     const pathGrads = biomeAtlasTileGrads(worldXZ, repeat.path).toVar();
@@ -213,12 +199,6 @@ export function buildBiomeSplatShading(inputs: BiomeSplatShadingInputs): BiomeSp
     // yards into the path mask at runtime, often on meadow ground that would otherwise cover them.
     const meadowW = overlay.g.mul(float(1).sub(pathW));
     const waterW = overlay.b;
-    const snowFaceXZ = chiseledFaceCentroidXZAtWorldXZ(worldXZ);
-    const snowFaceN = knifeWorldNormalAtWorldXZ(worldXZ);
-    const snowHeightNorm = chiseledWorldYAtWorldXZ(snowFaceXZ).div(uHeightScale);
-    const snowW = computeSnowWeight(uniforms, snowHeightNorm, hwUsed, snowFaceXZ, snowFaceN)
-      .mul(float(1).sub(slopeRockDerivedTsl(snowFaceN)))
-      .mul(uniforms.uSnowSplatMul);
 
     const mixOverlay = (weight: TslNode, worldRepeat: TslNode, index: TslNode, grads: TslNode) => {
       If(weight.greaterThan(overlayEps), () => {
@@ -236,7 +216,6 @@ export function buildBiomeSplatShading(inputs: BiomeSplatShadingInputs): BiomeSp
       });
     };
 
-    mixOverlay(snowW, repeat.snow, idxSnow, snowGrads);
     mixOverlay(slopeRockW, repeat.rock, idxRock, rockGrads);
     mixOverlay(pathW, repeat.path, idxPath, pathGrads);
     mixOverlay(meadowW, repeat.meadow, idxMeadow, meadowGrads);
@@ -250,7 +229,6 @@ export function buildBiomeSplatShading(inputs: BiomeSplatShadingInputs): BiomeSp
       paletteShadow,
       hwUsed,
       slopeRockW,
-      snowW,
       pathW,
       meadowW,
       waterW,
@@ -272,13 +250,7 @@ export function buildBiomeSplatShading(inputs: BiomeSplatShadingInputs): BiomeSp
         aoTerm: STYLIZE_LIGHTING_OPEN,
       });
       if (import.meta.env.DEV) {
-        return applyTerrainBiomeDebugOverlay(
-          diffuse,
-          vSurfaceWorldXZ,
-          splatUniforms,
-          slopeRockW,
-          snowW,
-        );
+        return applyTerrainBiomeDebugOverlay(diffuse, vSurfaceWorldXZ, splatUniforms, slopeRockW);
       }
       return diffuse;
     }
@@ -366,13 +338,7 @@ export function buildBiomeSplatShading(inputs: BiomeSplatShadingInputs): BiomeSp
     // Rain: wet ground is darker and richer, one uniform shared with props and grass.
     const wetGround = applyWetLookTsl(withWetness);
     if (import.meta.env.DEV) {
-      return applyTerrainBiomeDebugOverlay(
-        wetGround,
-        vSurfaceWorldXZ,
-        splatUniforms,
-        slopeRockW,
-        snowW,
-      );
+      return applyTerrainBiomeDebugOverlay(wetGround, vSurfaceWorldXZ, splatUniforms, slopeRockW);
     }
     return wetGround;
   });

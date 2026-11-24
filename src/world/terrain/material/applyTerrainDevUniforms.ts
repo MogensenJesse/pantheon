@@ -4,17 +4,12 @@ import { VISUAL } from '../../../config/visualTuning';
 import { devSettings } from '../../../core/settings';
 import {
   cloneBiomeTuneMap,
-  cloneSnowTune,
   cloneTerrainChiselTune,
   cloneTerrainStylizeTune,
   TERRAIN_ATLAS_BIOME_KEYS,
   type TerrainAtlasBiomeKey,
 } from '../config/terrainBiomeTuning';
-import {
-  applyChiselTuneUniforms,
-  applySnowTuneUniforms,
-  applyStylizeTuneUniforms,
-} from './biomeSplatUniforms';
+import { applyChiselTuneUniforms, applyStylizeTuneUniforms } from './biomeSplatUniforms';
 import type { TerrainSplatMaterial } from './createTerrainSplatMaterial';
 
 function applyBiomeParams(terrainMaterial: TerrainSplatMaterial): void {
@@ -37,7 +32,6 @@ export function applyTerrainDevUniforms(
   t.dirty = false;
 
   applyBiomeParams(terrainMaterial);
-  applySnowTuneUniforms(terrainMaterial.terrainUniforms, t.snow);
   applyStylizeTuneUniforms(terrainMaterial.terrainUniforms, t.stylize);
   applyChiselTuneUniforms(terrainMaterial.terrainUniforms, t.chisel);
 }
@@ -46,7 +40,6 @@ export function resetTerrainDevSettings(): void {
   const t = devSettings.terrain;
   const d = VISUAL.terrain;
   t.biomes = cloneBiomeTuneMap(d.biomes);
-  t.snow = cloneSnowTune(d.snow);
   t.stylize = cloneTerrainStylizeTune(d.stylize);
   t.chisel = cloneTerrainChiselTune(d.chisel);
   t.dirty = true;

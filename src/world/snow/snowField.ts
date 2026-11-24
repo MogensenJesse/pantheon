@@ -24,6 +24,7 @@ import {
 import { exp, Fn, float, fract, max, smoothstep, step, uniform, uv, vec2, vec4 } from 'three/tsl';
 import { NodeMaterial, QuadMesh, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import { brushRects } from './cpu/snowBrushRects';
+import { FIELD_MOVED_EPS_M } from './cpu/snowFieldMath';
 
 export interface SnowBrush {
   x: number;
@@ -68,9 +69,16 @@ export interface SnowField {
   dispose: () => void;
 }
 
-/** Brushes drawn per frame; more are dropped (the stride walker treats a longer step as a jump). */
-export const MAX_BRUSHES_PER_FRAME = 48;
-/** How far a brush reaches, in its longer half-extent: the berm ring is 1.04 and has faded to nothing by 1.8. */
+/** Brushes drawn per frame; any more queued in the same frame are dropped. */
+const MAX_BRUSHES_PER_FRAME = 48;
+/**
+ * A brush's shape in units of its half-extents (r = 1 on its rim): the floor is flat out to `FLOOR_R` with a quick shoulder
+ * to the rim, and the displaced snow is a ring centred at `BERM_R`, `BERM_SHARPNESS` wide; it has faded to nothing by
+ * `BRUSH_REACH`, so the brush's scissor stops there.
+ */
+const FLOOR_R = 0.42;
+const BERM_R = 1.04;
+const BERM_SHARPNESS = 3.4;
 const BRUSH_REACH = 1.8;
 
 export function createSnowField(windowM: number, res: number): SnowField {
@@ -101,8 +109,8 @@ export function createSnowField(windowM: number, res: number): SnowField {
     const across = d.y.mul(uB.x).sub(d.x.mul(uB.y));
     const r = vec2(along.div(uA.z), across.div(uA.w)).length();
     // flat floor with a quick shoulder, and a ring of displaced snow just outside it
-    const depression = uB.z.mul(float(1).sub(smoothstep(0.42, 1, r)));
-    const berm = uB.w.mul(exp(r.sub(1.04).mul(3.4).pow(2).negate()));
+    const depression = uB.z.mul(float(1).sub(smoothstep(FLOOR_R, 1, r)));
+    const berm = uB.w.mul(exp(r.sub(BERM_R).mul(BERM_SHARPNESS).pow(2).negate()));
     return vec4(depression, berm, 0, 1);
   });
 
@@ -135,7 +143,7 @@ export function createSnowField(windowM: number, res: number): SnowField {
         .sub(windowM / 2)
         .add(c);
     const moved = at(uFrom).sub(at(uTo)).abs();
-    const stays = float(1).sub(step(float(0.01), max(moved.x, moved.y)));
+    const stays = float(1).sub(step(float(FIELD_MOVED_EPS_M), max(moved.x, moved.y)));
     return vec4(uKeep.x.mul(stays), uKeep.y.mul(stays), 1, 1);
   });
   const upkeepMaterial = new NodeMaterial();
@@ -163,9 +171,12 @@ export function createSnowField(windowM: number, res: number): SnowField {
     const prevAutoClear = renderer.autoClear;
     renderer.autoClear = false;
     renderer.setRenderTarget(target);
-    draw();
-    renderer.setRenderTarget(prevTarget);
-    renderer.autoClear = prevAutoClear;
+    try {
+      draw();
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      renderer.autoClear = prevAutoClear;
+    }
   };
 
   return {

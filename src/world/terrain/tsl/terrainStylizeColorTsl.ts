@@ -9,7 +9,6 @@ export type StylizePaletteStopMap = {
   hills: TslNode;
   mountain: TslNode;
   rock: TslNode;
-  snow: TslNode;
   path: TslNode;
   meadow: TslNode;
   water: TslNode;
@@ -18,8 +17,8 @@ export type StylizePaletteStopMap = {
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 
 /**
- * Land (shore/forest/hills/mountain) plus snow / slope-rock / path / meadow / water overlays.
- * Same overlay order as the albedo splat (rock after snow so steep faces keep rock).
+ * Land (shore/forest/hills/mountain) plus slope-rock / path / meadow / water overlays, in the albedo
+ * splat's overlay order. (Snow is the deep-snow shell, world/snow/, drawn over the terrain.)
  */
 const splatWeightedBiomeColor = Fn(
   ([
@@ -28,13 +27,11 @@ const splatWeightedBiomeColor = Fn(
     hills,
     mountain,
     rock,
-    snow,
     path,
     meadow,
     water,
     hwUsed,
     slopeRockW,
-    snowW,
     pathW,
     meadowW,
     waterW,
@@ -44,11 +41,7 @@ const splatWeightedBiomeColor = Fn(
       .add(forest.mul(hwUsed.y))
       .add(hills.mul(hwUsed.z))
       .add(mountain.mul(hwUsed.w));
-    return mix(
-      mix(mix(mix(mix(land, snow, snowW), rock, slopeRockW), path, pathW), meadow, meadowW),
-      water,
-      waterW,
-    );
+    return mix(mix(mix(mix(land, rock, slopeRockW), path, pathW), meadow, meadowW), water, waterW);
   },
 );
 
@@ -56,7 +49,6 @@ function splatStylizePaletteStop(
   map: StylizePaletteStopMap,
   hwUsed: TslNode,
   slopeRockW: TslNode,
-  snowW: TslNode,
   pathW: TslNode,
   meadowW: TslNode,
   waterW: TslNode,
@@ -67,13 +59,11 @@ function splatStylizePaletteStop(
     map.hills,
     map.mountain,
     map.rock,
-    map.snow,
     map.path,
     map.meadow,
     map.water,
     hwUsed,
     slopeRockW,
-    snowW,
     pathW,
     meadowW,
     waterW,
@@ -91,7 +81,6 @@ export function stylizePaletteRamps(opts: {
   paletteShadow: StylizePaletteStopMap;
   hwUsed: TslNode;
   slopeRockW: TslNode;
-  snowW: TslNode;
   pathW: TslNode;
   meadowW: TslNode;
   waterW: TslNode;
@@ -100,7 +89,6 @@ export function stylizePaletteRamps(opts: {
     opts.paletteSun,
     opts.hwUsed,
     opts.slopeRockW,
-    opts.snowW,
     opts.pathW,
     opts.meadowW,
     opts.waterW,
@@ -109,7 +97,6 @@ export function stylizePaletteRamps(opts: {
     opts.paletteGround,
     opts.hwUsed,
     opts.slopeRockW,
-    opts.snowW,
     opts.pathW,
     opts.meadowW,
     opts.waterW,
@@ -118,7 +105,6 @@ export function stylizePaletteRamps(opts: {
     opts.paletteShadow,
     opts.hwUsed,
     opts.slopeRockW,
-    opts.snowW,
     opts.pathW,
     opts.meadowW,
     opts.waterW,

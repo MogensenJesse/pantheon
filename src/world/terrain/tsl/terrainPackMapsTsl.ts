@@ -10,7 +10,7 @@ type TslNode = any;
 
 /**
  * 0–1 steep-face weight from chisel N.y. CPU twin: `slopeRockDerivedFromNormalY`.
- * Grass kill (`1 − derived × slopeKill`) and snow overlay (`1 − derived`) share this.
+ * Grass kill (`1 − derived × slopeKill`) and the deep-snow bake (`1 − derived`, CPU) share this.
  */
 export function slopeRockDerivedTsl(worldNormal: TslNode): TslNode {
   const uSlopeRockStart = float(TERRAIN_SLOPE_ROCK_START);

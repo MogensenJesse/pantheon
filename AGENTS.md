@@ -31,7 +31,7 @@ A divine remnant wakes five landmarks on **authored maps**, then guides a villag
 | `src/world/grass/` | Player-follow biome grass + optional flowers — see **Grass subsystem** below |
 | `src/world/mapProps/` | GLB instancing — `config/` / `material/` / `tsl/` (+ placement/instancing at root) |
 | `src/world/water/` | Water mesh + normals + waves — `config/` / `mesh/` / `material/` / `sync/` / `data/` / `tsl/` / `waves/` (pure wave maths: swell table, swash and front curves, shore-field bake) — see [docs/water-waves.md](docs/water-waves.md) |
-| `src/world/snow/` | Deep snow you wade through (off by default): baked hull, clipmap shell, the tracks field, villager and sheep prints, the orb's furrow; `cpu/` is pure — see [docs/snow.md](docs/snow.md) |
+| `src/world/snow/` | Deep snow you wade through (on by default; the only snow: the terrain has none of its own): baked hull, clipmap shell (`shell/`), the tracks field, villager and sheep prints, the orb's furrow; the map editor shows the shell without tracks; `cpu/` is pure — see [docs/snow.md](docs/snow.md) |
 | `src/world/underwater/` | The sea floor: rocks placed at load as ordinary map props (`seabedRocks.ts`, pure). Where kelp grows is `world/grass/data/kelpCoverage.ts` (pure; the grass system draws it) — see [docs/underwater.md](docs/underwater.md) |
 | `src/rendering/underwater/` | The water volume seen from under the surface: fog, caustics, the window, light shafts, the horizon fill; settings in `config/visual/underwater.ts` — see [docs/underwater.md](docs/underwater.md) |
 | `src/world/village/` | The village (temple, houses, fields, villagers): pure `sim/`, shared `model/`, `render/`, `assets/` — see **Village subsystem** below |
@@ -154,7 +154,7 @@ terrain/
   atlas/      atlasConstants.ts, bakedAtlasPaths.ts, terrainMapAtlas.ts (types, stub AO, GPU init)
   material/   createTerrainSplatMaterial.ts, syncTerrainSplatLighting.ts, biomeSplatUniforms.ts,
               biomeSplatDisplacement.ts, biomeSplatShading.ts, applyTerrainDevUniforms.ts
-  tsl/        biomeAtlasUv.ts, terrainMacroHeightTsl.ts, snowDistributionTsl.ts, terrainSurfaceHeightTsl.ts, terrainStylizeColorTsl.ts, terrainStylizeLightingTsl.ts
+  tsl/        biomeAtlasUv.ts, terrainMacroHeightTsl.ts, terrainSurfaceHeightTsl.ts, terrainStylizeColorTsl.ts, terrainStylizeLightingTsl.ts
   cpu/        terrainSurfaceCpu.ts, terrainChiselCpu.ts
 ```
 
@@ -162,9 +162,9 @@ terrain/
 |---------|--------|
 | Shipped visual tunables | `VISUAL.terrain` (`config/visual/terrain.ts`) → `config/terrainBiomeTuning.ts` |
 | Vertex displacement | `material/biomeSplatDisplacement.ts` — editor GPU chisel Y; play uses `positionLocal` after CPU bake. Fragment face N + crease fillet from `terrainMacroHeightTsl.ts` |
-| Height models | **Chisel Y** = walkable/visible (`getWorldY`, mesh, grass Y, shadows, waterline, wetness, snow overlay, prop ground-contact). **Bilinear sculpt Y** = |∇h| / foam `fwidth` (`macroSlopeAtWorldXZ`) only |
+| Height models | **Chisel Y** = walkable/visible (`getWorldY`, mesh, grass Y, shadows, waterline, wetness, the snow bake, prop ground-contact). **Bilinear sculpt Y** = |∇h| / foam `fwidth` (`macroSlopeAtWorldXZ`) only |
 | Waterline / wetness | Play water + terrain wet sand sample **chiseled Y** for the waterline; |∇h| stays bilinear (`macroSlopeAtWorldXZ`) so foam `fwidth` does not pick up 8 m creases |
-| Slope-rock / grass / snow | Shared chisel N.y curve (`TERRAIN_SLOPE_ROCK_*` / `slopeRockDerivedFromNormalY`); grass `packMaps.grass.slopeKill` and snow overlay both scale off that 0–1 weight (snow × `(1 − derived)`). Snow coverage is **per facet** (centroid height/noise + knife face N) so it matches slope-rock geometry |
+| Slope-rock / grass / snow | Shared chisel N.y curve (`TERRAIN_SLOPE_ROCK_*` / `slopeRockDerivedFromNormalY`); grass `packMaps.grass.slopeKill` and the deep-snow bake both scale off that 0–1 weight (snow × `(1 − derived)`, per 2 m texel). The terrain splat has no snow layer: the atlas holds 8 biomes and its last slot is unused |
 | Prop contact AO | Terrain `uPropAoMap` darkens albedo; sun term is `min(PCSS, contact-sun)` so tree umbra does not double-multiply |
 | Editor terrain shading | `simpleShading` on the splat material — albedo splat + hue-split; no AO atlas, PCSS receive graph, glow, or wetness |
 | Painterly umbra | `tsl/terrainStylizeLightingTsl.ts` — hue-split is `mix(unlit, lit, (N·L)×sunVis)`; Disable shadows / floor slider hit the one splat `uShadowFloor` |

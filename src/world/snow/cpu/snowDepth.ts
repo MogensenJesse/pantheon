@@ -3,7 +3,9 @@
 // The depth is the baked map (cpu/snowBake.ts) read bilinearly at the same texel centres the shell uses. It is a module-level
 // holder like `setActiveFineDelta` in terrainChiselCpu: the snow system sets it while the shell is on, the player controller
 // reads it every step without being handed the system. `getWorldY` is not touched (about 30 readers rely on bare terrain).
-// Pure: no imports.
+// Pure maths, plus that one module-level holder; imports only core/math.
+
+import { smoothstepEdges } from '../../../core/math/scalar.ts';
 
 interface DepthMap {
   size: number;
@@ -38,14 +40,9 @@ export function snowDepthAt(x: number, z: number): number {
   return top * (1 - tz) + bottom * tz;
 }
 
-const smoothstep = (e0: number, e1: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
-};
-
 /** Speed factor in deep snow: 1 on bare ground, `slowMul` once the snow is `fullAtM` deep, smoothly between. */
 export function snowSpeedMultiplier(depthM: number, slowMul: number, fullAtM: number): number {
-  return 1 + (slowMul - 1) * smoothstep(0, fullAtM, depthM);
+  return 1 + (slowMul - 1) * smoothstepEdges(0, fullAtM, depthM);
 }
 
 /** How far the orb rides below the snow surface: `share` of the depth, for depths up to `capM`. */

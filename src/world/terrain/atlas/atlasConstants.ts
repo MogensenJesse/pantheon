@@ -1,6 +1,6 @@
 // src/world/terrain/atlas/atlasConstants.ts — shared atlas grid + tile sizing (also read by the bake script)
 
-/** 3×3 grid — one slot per biome folder, in bake order (shore…water). */
+/** 3×3 grid — one slot per biome folder, in bake order (shore…water); the last slot is unused (neutral). */
 export const TERRAIN_ATLAS_COLS = 3;
 export const TERRAIN_ATLAS_ROWS = 3;
 export const TERRAIN_ATLAS_SLOT_COUNT = TERRAIN_ATLAS_COLS * TERRAIN_ATLAS_ROWS;
@@ -12,15 +12,14 @@ export const TERRAIN_ATLAS_BIOME_INDEX = {
   mountain: 3,
   path: 4,
   meadow: 5,
-  snow: 6,
-  rock: 7,
+  rock: 6,
   /** Seabed / painted Water biome (loose PBR under `assets-src/terrain/water/`). */
-  water: 8,
+  water: 7,
 } as const;
 
 export type TerrainAtlasBiomeKey = keyof typeof TERRAIN_ATLAS_BIOME_INDEX;
 
-/** Atlas slot order (0…8) — derived from `TERRAIN_ATLAS_BIOME_INDEX`, not object key order. */
+/** Atlas slot order (0…7) — derived from `TERRAIN_ATLAS_BIOME_INDEX`, not object key order. */
 export const TERRAIN_ATLAS_BIOME_KEYS: readonly TerrainAtlasBiomeKey[] = (
   Object.entries(TERRAIN_ATLAS_BIOME_INDEX) as [TerrainAtlasBiomeKey, number][]
 )

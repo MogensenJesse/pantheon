@@ -41,7 +41,7 @@ export function createWeatherView(options: WeatherViewOptions): WeatherView {
       const rain = forced ?? (on ? weather.rainAt(x, z, clockS) : 0);
       const overcast = forced ?? (on ? weather.overcastAt(x, z, clockS) : 0);
       // above the snow line the precipitation is snow: it does not wet the ground, and it falls as flakes
-      const snowLineM = VISUAL.terrain.snow.heightStart * WORLD.HEIGHT_SCALE;
+      const snowLineM = VISUAL.snow.line.heightStart * WORLD.HEIGHT_SCALE;
       const snowPart = snowShare(camera.position.y, snowLineM, WEATHER.SNOW_FADE_M);
       wetness = stepWetness(wetness, rain * (1 - snowPart), frameDelta);
       weatherLook.rain01 = rain;

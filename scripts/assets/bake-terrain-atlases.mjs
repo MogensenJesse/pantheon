@@ -220,6 +220,10 @@ async function main() {
   mkdirSync(tmpDir, { recursive: true });
 
   try {
+    // Slots past the last biome stay the neutral fill.
+    if (BIOME_ORDER.length > SLOT_COUNT) {
+      throw new Error(`${BIOME_ORDER.length} biomes for ${SLOT_COUNT} atlas slots`);
+    }
     const colorAtlas = createAtlas(SURF_TILE, 4, NEUTRAL.color);
     const aoAtlas = createAtlas(SURF_TILE, 1, [NEUTRAL.ao]);
 
@@ -235,10 +239,6 @@ async function main() {
 
       blitTile(colorAtlas, SURF_TILE, slot, color);
       blitTile(aoAtlas, SURF_TILE, slot, ao);
-    }
-
-    if (BIOME_ORDER.length !== SLOT_COUNT) {
-      throw new Error(`${BIOME_ORDER.length} biomes for ${SLOT_COUNT} atlas slots`);
     }
 
     console.log('\nWriting intermediate PNGs…');

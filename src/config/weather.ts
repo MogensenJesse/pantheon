@@ -31,8 +31,8 @@ export const WEATHER = {
   /** Wet ground: seconds to soak at full rain and to dry out again. */
   WET: { RISE_S: 90, DRY_S: 900 },
   /**
-   * Where precipitation turns to snow: none this far (m) below the terrain's snow line (`VISUAL.terrain.snow.heightStart` x
-   * the height scale), all of it this far above, a smooth mix between.
+   * Where precipitation turns to snow: none this far (m) below the snow line (`VISUAL.snow.line.heightStart` x the height
+   * scale), all of it this far above, a smooth mix between.
    */
   SNOW_FADE_M: 40,
   /**

@@ -342,6 +342,21 @@ async function main(): Promise<void> {
       }
     : () => {};
 
+  // Deep snow (VISUAL.snow.enabled): the shell, the tracks field and the orb's furrow. Built (and baked) before the grass, so
+  // the grass map is filled once with the snow already in it, and before the shader warm-up, so it compiles with the rest.
+  // The walkers are read lazily: the village and its life are built further down.
+  const snow = createSnowSystem({
+    scene,
+    renderer,
+    sun,
+    terrain,
+    onDepthChange: () => grassSystem?.refreshGrassDataMap(),
+    walkers: {
+      villagers: () => village?.sim.villagers,
+      sheepWithin: (x, z, radiusM, out) => life.animals.hand.sheepWithin(x, z, radiusM, out),
+    },
+  });
+
   if (isMapGrassEnabled(playMap.grass)) {
     loading.setMessage(PLAY_LOADING_MSG.grass);
     loading.setProgress(PLAY_LOADING_PROGRESS.grass);
@@ -440,20 +455,6 @@ async function main(): Promise<void> {
     orb: () => player.position,
     creaturesNotice: worldAlive,
     seed: hashString(getPlayMapId()),
-  });
-
-  // Deep snow (VISUAL.snow.enabled): the shell, the tracks field and the orb's furrow. Built before the warm-up below so its
-  // shader compiles with the rest, and it bakes (and fills the grass map again) here, behind the loading screen.
-  const snow = createSnowSystem({
-    scene,
-    renderer,
-    sun,
-    terrain,
-    onDepthChange: () => grassSystem?.refreshGrassDataMap(),
-    walkers: {
-      villagers: () => village?.sim.villagers,
-      sheepWithin: life.animals.hand.sheepWithin,
-    },
   });
 
   const disposeProgression = initProgression({ skills, village });
@@ -639,18 +640,6 @@ async function main(): Promise<void> {
   const offSnowHook = frameTick.addRenderHook((frameDelta) =>
     snow.update(frameDelta, player.position),
   );
-  if (import.meta.env.DEV) {
-    Object.assign(window, {
-      // `player` / `anchor` are the live player position and camera anchor (what the orb rides on).
-      __pantheonSnow: {
-        stamp: snow.stamp,
-        rebake: snow.rebake,
-        stats: snow.stats,
-        player: player.position,
-        anchor: player.cameraAnchor,
-      },
-    });
-  }
   // The hand lifts and puts down from the overview too, with the orb as the cursor.
   const overviewHand =
     overviewUi && village && gameplay.handUi && gameplay.handRuntime
@@ -727,6 +716,8 @@ async function main(): Promise<void> {
       sun,
       animals: life.animals,
       playerPosition: player.position,
+      cameraAnchor: player.cameraAnchor,
+      snow,
       getWorldY: terrain.getWorldY,
       getYaw: () => lookInput.getYaw(),
     });

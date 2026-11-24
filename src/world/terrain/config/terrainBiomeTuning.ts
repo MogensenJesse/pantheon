@@ -9,30 +9,6 @@ export interface TerrainBiomeTextureTune {
   tileRepeat: number;
 }
 
-export interface TerrainSnowTune {
-  heightStart: number;
-  heightEnd: number;
-  mountainWeight: number;
-  noise: {
-    amplitude: number;
-    scale: number;
-  };
-  aspect: {
-    strength: number;
-    shadeBoost: number;
-    referenceElevationDeg: number;
-    referenceAzimuthDeg: number;
-  };
-}
-
-export function cloneSnowTune(source: TerrainSnowTune): TerrainSnowTune {
-  return {
-    ...source,
-    noise: { ...source.noise },
-    aspect: { ...source.aspect },
-  };
-}
-
 export type TerrainChiselTune = {
   stepM: number;
   /** Crease fillet width as a fraction of `stepM` (0 = knife lighting N). */
@@ -113,7 +89,6 @@ export const TERRAIN_BIOME_LABELS: Record<TerrainAtlasBiomeKey, string> = {
   mountain: 'Mountain',
   path: 'Path',
   meadow: 'Meadow',
-  snow: 'Snow',
   rock: 'Rock',
   water: 'Water',
 };
@@ -130,7 +105,7 @@ export const TERRAIN_SLOPE_ROCK_BLEND = 0.85;
 /**
  * 0–1 steep-face weight from knife-facet N.y — same smoothstep as
  * `slopeRockDerivedTsl` / `mixSlopeRockWeightTsl` before {@link TERRAIN_SLOPE_ROCK_BLEND}.
- * Grass kill, snow overlay, and the rock albedo mix share this curve.
+ * Grass kill, the deep-snow bake (`world/snow/cpu/snowBake.ts`) and the rock albedo mix share this curve.
  */
 export function slopeRockDerivedFromNormalY(normalY: number): number {
   const lo = TERRAIN_SLOPE_ROCK_START - TERRAIN_SLOPE_ROCK_SOFTNESS;

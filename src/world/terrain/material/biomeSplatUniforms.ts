@@ -11,14 +11,13 @@ import {
   type ReceiverSunShadowNode,
   TERRAIN_SHADOW_FLOOR_DEFAULT,
 } from '../../../rendering/sunShadow';
-import { currentSunElevationDeg, sunDirectionFromSpherical } from '../../../rendering/sunSpherical';
+import { currentSunElevationDeg } from '../../../rendering/sunSpherical';
 import { type TodWeights, todWeights } from '../../../rendering/tod/todBlend';
 import {
   TERRAIN_ATLAS_BIOME_KEYS,
   type TerrainAtlasBiomeKey,
   type TerrainBiomeTuneMap,
   type TerrainChiselTune,
-  type TerrainSnowTune,
   type TerrainStylizeTune,
 } from '../config/terrainBiomeTuning';
 import { terrainFacetStepM } from '../cpu/terrainChiselCpu';
@@ -58,16 +57,6 @@ export interface TerrainSplatUniforms extends TerrainBiomeParamUniforms {
   uShadowFloor: ReturnType<typeof uniform>;
   /** Fraction of direct sun kept in full umbra (1 = hue-only shade). */
   uShadeSunKeep: ReturnType<typeof uniform>;
-  uSnowHeightStart: ReturnType<typeof uniform>;
-  uSnowHeightEnd: ReturnType<typeof uniform>;
-  uSnowMountainWeight: ReturnType<typeof uniform>;
-  uSnowNoiseAmplitude: ReturnType<typeof uniform>;
-  uSnowNoiseScale: ReturnType<typeof uniform>;
-  uSnowAspectStrength: ReturnType<typeof uniform>;
-  uSnowAspectShadeBoost: ReturnType<typeof uniform>;
-  uSnowReferenceSunDir: ReturnType<typeof uniform>;
-  /** Scales the splat's snow weight: 1 = the terrain paints its own snow, 0 = the deep-snow shell draws it (`world/snow`). */
-  uSnowSplatMul: ReturnType<typeof uniform>;
   uBiomeMap: ReturnType<typeof texture>;
   /** RGBA8 on the height grid: R path, G meadow, B water, A convex (`map/overlayChannels.ts`). */
   uOverlayMap: ReturnType<typeof texture>;
@@ -194,25 +183,6 @@ function createPerBiomeUniformMap(
   return map;
 }
 
-function snowReferenceSunDir(snow: TerrainSnowTune): Vector3 {
-  return sunDirectionFromSpherical(
-    snow.aspect.referenceElevationDeg,
-    snow.aspect.referenceAzimuthDeg,
-    new Vector3(),
-  );
-}
-
-export function applySnowTuneUniforms(uniforms: TerrainSplatUniforms, snow: TerrainSnowTune): void {
-  uniforms.uSnowHeightStart.value = snow.heightStart;
-  uniforms.uSnowHeightEnd.value = snow.heightEnd;
-  uniforms.uSnowMountainWeight.value = snow.mountainWeight;
-  uniforms.uSnowNoiseAmplitude.value = snow.noise.amplitude;
-  uniforms.uSnowNoiseScale.value = snow.noise.scale;
-  uniforms.uSnowAspectStrength.value = snow.aspect.strength;
-  uniforms.uSnowAspectShadeBoost.value = snow.aspect.shadeBoost;
-  (uniforms.uSnowReferenceSunDir.value as Vector3).copy(snowReferenceSunDir(snow));
-}
-
 export function applyChiselTuneUniforms(
   uniforms: TerrainSplatUniforms,
   chisel: TerrainChiselTune,
@@ -260,7 +230,6 @@ export function createBiomeSplatUniforms(
   const { biomeMap, overlayMap, heightMap, biomeIdMap, propAoMap } = textures;
   const biomeParams = createBiomeParamUniforms(VISUAL.terrain.biomes);
   const heightNormalStep = WORLD.SIZE / Math.max(1, WORLD.SEGMENTS);
-  const snow = VISUAL.terrain.snow;
 
   const uniforms: TerrainSplatUniforms = {
     ...biomeParams,
@@ -278,15 +247,6 @@ export function createBiomeSplatUniforms(
     uDebugShadowView: uniform(0),
     uShadowFloor: uniform(TERRAIN_SHADOW_FLOOR_DEFAULT),
     uShadeSunKeep: uniform(1),
-    uSnowHeightStart: uniform(snow.heightStart),
-    uSnowHeightEnd: uniform(snow.heightEnd),
-    uSnowMountainWeight: uniform(snow.mountainWeight),
-    uSnowNoiseAmplitude: uniform(snow.noise.amplitude),
-    uSnowNoiseScale: uniform(snow.noise.scale),
-    uSnowAspectStrength: uniform(snow.aspect.strength),
-    uSnowAspectShadeBoost: uniform(snow.aspect.shadeBoost),
-    uSnowReferenceSunDir: uniform(snowReferenceSunDir(snow)),
-    uSnowSplatMul: uniform(1),
     uBiomeMap: texture(biomeMap),
     uOverlayMap: texture(overlayMap),
     uPropAoMap: texture(propAoMap),

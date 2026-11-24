@@ -28,7 +28,22 @@ export interface ClipmapArrays {
 /** Half of the hole, in cells of the level itself. */
 export const clipmapHoleHalf = (cells: number): number => cells / 4 - 1;
 
-const levelCell = (spec: ClipmapSpec, level: number): number => spec.cellM * 2 ** level;
+/** Cell size (m) of level `level`. */
+export const clipmapCellM = (spec: ClipmapSpec, level: number): number => spec.cellM * 2 ** level;
+
+/** Cell size (m) of the coarsest level (the one that does not morph). */
+export const clipmapCoarsestCellM = (spec: ClipmapSpec): number =>
+  clipmapCellM(spec, spec.levels - 1);
+
+/** Whether cell (a, b) of a level other than the finest is in its hole (the finer level draws there). */
+const inHole = (spec: ClipmapSpec, level: number, a: number, b: number): boolean => {
+  const hole = clipmapHoleHalf(spec.cells);
+  return (
+    level > 0 &&
+    Math.abs(a + 0.5 - spec.cells / 2) < hole &&
+    Math.abs(b + 0.5 - spec.cells / 2) < hole
+  );
+};
 
 export function buildClipmapArrays(spec: ClipmapSpec): ClipmapArrays {
   const { levels, cells } = spec;
@@ -37,9 +52,8 @@ export function buildClipmapArrays(spec: ClipmapSpec): ClipmapArrays {
   const positions = new Float32Array(levels * vertsPerLevel * 3);
   const cell = new Float32Array(levels * vertsPerLevel);
   const index: number[] = [];
-  const hole = clipmapHoleHalf(cells);
   for (let l = 0; l < levels; l++) {
-    const c = levelCell(spec, l);
+    const c = clipmapCellM(spec, l);
     const base = l * vertsPerLevel;
     for (let b = 0; b <= cells; b++) {
       for (let a = 0; a <= cells; a++) {
@@ -51,9 +65,7 @@ export function buildClipmapArrays(spec: ClipmapSpec): ClipmapArrays {
     }
     for (let b = 0; b < cells; b++) {
       for (let a = 0; a < cells; a++) {
-        if (l > 0 && Math.abs(a + 0.5 - cells / 2) < hole && Math.abs(b + 0.5 - cells / 2) < hole) {
-          continue;
-        }
+        if (inHole(spec, l, a, b)) continue;
         const v00 = base + b * side + a;
         const v10 = v00 + 1;
         const v01 = v00 + side;
@@ -68,7 +80,7 @@ export function buildClipmapArrays(spec: ClipmapSpec): ClipmapArrays {
 
 /** Half extent (m) of the coarsest level: past this the clipmap draws nothing. */
 export const clipmapExtentM = (spec: ClipmapSpec): number =>
-  (spec.cells / 2) * levelCell(spec, spec.levels - 1);
+  (spec.cells / 2) * clipmapCoarsestCellM(spec);
 
 /** Whether level `l` draws world point (px, pz) when the clipmap follows (camX, camZ); the shader's snapping, replayed. */
 export function clipmapLevelDraws(
@@ -79,18 +91,13 @@ export function clipmapLevelDraws(
   px: number,
   pz: number,
 ): boolean {
-  const hole = clipmapHoleHalf(spec.cells);
-  const c = levelCell(spec, l);
+  const c = clipmapCellM(spec, l);
   const sx = Math.floor(camX / c + 0.5) * c;
   const sz = Math.floor(camZ / c + 0.5) * c;
   const a = Math.floor((px - sx) / c) + spec.cells / 2;
   const b = Math.floor((pz - sz) / c) + spec.cells / 2;
   if (a < 0 || b < 0 || a >= spec.cells || b >= spec.cells) return false;
-  return !(
-    l > 0 &&
-    Math.abs(a + 0.5 - spec.cells / 2) < hole &&
-    Math.abs(b + 0.5 - spec.cells / 2) < hole
-  );
+  return !inHole(spec, l, a, b);
 }
 
 /** Whether some level draws world point (px, pz) when the clipmap follows (camX, camZ). */
@@ -129,7 +136,7 @@ export function clipmapHeightAt(
   pz: number,
   height: (x: number, z: number, cell: number) => number,
 ): number {
-  const c = levelCell(spec, l);
+  const c = clipmapCellM(spec, l);
   const vertex = (vx: number, vz: number): number => {
     const ox = Math.abs(Math.round(vx / c)) % 2;
     const oz = Math.abs(Math.round(vz / c)) % 2;

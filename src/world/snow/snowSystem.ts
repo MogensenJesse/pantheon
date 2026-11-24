@@ -8,23 +8,27 @@ import { weatherLook } from '../../rendering/weather/weatherLook';
 import type { MapTerrainContext } from '../MapTerrainBuilder';
 import { slopeRockDerivedFromNormalY } from '../terrain/config/terrainBiomeTuning';
 import { bakeSnow } from './cpu/snowBake';
+import { clipmapCoarsestCellM } from './cpu/snowClipmap';
 import { setActiveSnowDepth, snowDepthAt } from './cpu/snowDepth';
 import { bankDecayTime, decayFactor, recentreAxis } from './cpu/snowFieldMath';
 import { type Sweep, sweepStep } from './cpu/snowStride';
+import { createSnowShellMaterial } from './shell/snowShellMaterial';
+import { createSnowShellMesh } from './shell/snowShellMesh';
 import { createSnowEmitters, type SnowEmitterSources } from './snowEmitters';
 import { createSnowField } from './snowField';
 import { createSnowMaps } from './snowMaps';
-import { createSnowShellMaterial } from './snowShellMaterial';
-import { createSnowSurfaceMesh } from './snowSurfaceMesh';
 
 export interface SnowSystem {
-  /** Once a frame with the player's position: moves the shell, stamps the orb's furrow along its path, draws the queued brushes. */
+  /**
+   * Once a frame with the point the shell follows (the player; the camera target in the editor): moves the shell and, in
+   * the game, keeps the tracks field, stamps the orb's furrow along its path and the walkers' prints.
+   */
   update: (frameDelta: number, orb: Vector3) => void;
   /** Queue one orb-sized brush (heading defaults to the orb's last). */
   stamp: (x: number, z: number, dirX?: number, dirZ?: number) => void;
-  /** Bake the static snow again from the live terrain and tuning (also runs once, the first frame the shell is on); ms taken. */
+  /** Bake the static snow again from the live terrain and tuning (runs at creation when on, else the first frame it is); ms. */
   rebake: () => number;
-  /** What the shell costs (triangles, the last bake in ms, 0 = not baked yet) and where the tracks window sits. */
+  /** What the shell costs (triangles per draw, the last bake in ms, 0 = not baked yet) and where the tracks window sits. */
   stats: () => {
     triangles: number;
     bakeMs: number;
@@ -50,34 +54,46 @@ export function createSnowSystem(opts: {
   onDepthChange?: () => void;
   /** Whose footprints besides the orb's (villagers, sheep); omitted = the orb only. */
   walkers?: SnowEmitterSources;
+  /**
+   * Just the snow to look at (the map editor): no tracks, no prints, no depth for gameplay, and no sun shadow on it (the
+   * editor's terrain has none).
+   */
+  basic?: boolean;
 }): SnowSystem {
   const cfg = VISUAL.snow;
+  const basic = opts.basic === true;
   const { splatMaterial, getWorldY } = opts.terrain;
   const field = createSnowField(cfg.field.windowM, cfg.field.res);
-  const maps = createSnowMaps(Math.round(WORLD.SIZE / cfg.bake.texelM), cfg.bake.texelM);
+  const maps = createSnowMaps(
+    Math.round(WORLD.SIZE / cfg.bake.texelM),
+    cfg.bake.texelM,
+    clipmapCoarsestCellM(cfg.shell),
+  );
   const material = createSnowShellMaterial({
     terrain: splatMaterial,
     sun: opts.sun,
     field,
     maps,
+    spec: cfg.shell,
+    shadows: !basic,
   });
-  const surface = createSnowSurfaceMesh(material, cfg.shell);
+  const surface = createSnowShellMesh(material, material.depth, cfg.shell);
   opts.scene.add(surface.mesh);
   const walkers = createSnowEmitters(field.queue, snowDepthAt, opts.walkers ?? NO_WALKERS);
 
   let bakeMs = 0;
   let depthMap: Parameters<typeof setActiveSnowDepth>[0] = null;
-  /** Whether the depth is published to gameplay and the grass (follows `cfg.enabled`). */
+  /** Whether the depth is published to gameplay and the grass (follows `cfg.enabled`; never in basic mode). */
   let depthActive = false;
   const publishDepth = (on: boolean): void => {
-    if (on === depthActive) return;
+    if (basic || on === depthActive) return;
     depthActive = on;
     setActiveSnowDepth(on ? depthMap : null);
     opts.onDepthChange?.();
   };
   const rebake = (): number => {
     const t0 = performance.now();
-    const aspect = VISUAL.terrain.snow.aspect;
+    const aspect = cfg.line.aspect;
     const sun = sunDirectionFromSpherical(
       aspect.referenceElevationDeg,
       aspect.referenceAzimuthDeg,
@@ -89,7 +105,7 @@ export function createSnowSystem(opts: {
       chiselY: getWorldY,
       slopeRock: slopeRockDerivedFromNormalY,
       heightScale: WORLD.HEIGHT_SCALE,
-      tune: VISUAL.terrain.snow,
+      tune: cfg.line,
       sunDir: [sun.x, sun.y, sun.z],
       thicknessM: cfg.thicknessM,
     });
@@ -129,13 +145,57 @@ export function createSnowSystem(opts: {
       lenM,
     });
 
+  /** Re-centre the window on the orb (clearing what entered) and fade the prints, in one pass when either is due. */
+  const upkeepField = (frameDelta: number, orb: Vector3) => {
+    const { snapM, hysteresisM } = cfg.field;
+    const next = {
+      x: recentreAxis(centre.x, orb.x, snapM, hysteresisM),
+      z: recentreAxis(centre.z, orb.z, snapM, hysteresisM),
+    };
+    const taken = bankDecayTime(bank, frameDelta * snowfallPace(), cfg.refill.passS);
+    bank = taken.bank;
+    const moved = !Number.isNaN(centre.x) && (next.x !== centre.x || next.z !== centre.z);
+    if (moved || taken.apply > 0) {
+      const from = Number.isNaN(centre.x) ? next : centre;
+      field.maintain(
+        opts.renderer,
+        from,
+        next,
+        decayFactor(taken.apply, cfg.refill.depressionTauS),
+        decayFactor(taken.apply, cfg.refill.bermTauS),
+      );
+    }
+    centre.x = next.x;
+    centre.z = next.z;
+  };
+
+  /** The way the orb went since the last frame as ONE swept brush: a trench with no steps in it, at any speed or fps. */
+  const printTrail = (orb: Vector3) => {
+    if (!cfg.autoTrail) {
+      lastPrint.x = Number.NaN;
+      return;
+    }
+    if (sweepStep(lastPrint, orb, MIN_SWEEP_M, JUMP_M, sweep)) {
+      headX = sweep.dirX;
+      headZ = sweep.dirZ;
+      stamp(orb.x, orb.z, sweep.dirX, sweep.dirZ, sweep.lenM);
+    }
+  };
+
+  /** Villagers' and sheep's prints, only near enough the orb that a print cannot wrap round the window. */
+  const printWalkers = (frameDelta: number, orb: Vector3) => {
+    if (cfg.walkerTracks)
+      walkers.update(frameDelta, orb, cfg.field.windowM / 2 - cfg.field.hysteresisM);
+    else walkers.reset();
+  };
+
   // On from the start: bake and publish the depth now (the loading screen hides it) and draw the shell in the shader warm-up,
   // rather than on the first frame played.
   surface.mesh.visible = cfg.enabled;
   if (cfg.enabled) {
     rebake();
     publishDepth(true);
-    field.warmUp(opts.renderer);
+    if (!basic) field.warmUp(opts.renderer);
   }
 
   return {
@@ -150,8 +210,6 @@ export function createSnowSystem(opts: {
     }),
     update: (frameDelta, orb) => {
       surface.mesh.visible = cfg.enabled;
-      // the shell paints the snow where it is on; the terrain's own snow colour steps aside
-      splatMaterial.terrainUniforms.uSnowSplatMul.value = cfg.enabled ? 0 : 1;
       if (!cfg.enabled) {
         publishDepth(false);
         lastPrint.x = Number.NaN;
@@ -161,55 +219,23 @@ export function createSnowSystem(opts: {
       }
       if (bakeMs === 0) {
         rebake();
-        field.warmUp(opts.renderer);
+        if (!basic) field.warmUp(opts.renderer);
       }
       publishDepth(true);
       material.sync();
       material.uCam.value.set(orb.x, orb.z);
-      // upkeep: recentre the window on the orb (clearing what entered) and fade the prints, in one pass
-      const { snapM, hysteresisM } = cfg.field;
-      const next = {
-        x: recentreAxis(centre.x, orb.x, snapM, hysteresisM),
-        z: recentreAxis(centre.z, orb.z, snapM, hysteresisM),
-      };
-      const taken = bankDecayTime(bank, frameDelta * snowfallPace(), cfg.refill.passS);
-      bank = taken.bank;
-      const moved = !Number.isNaN(centre.x) && (next.x !== centre.x || next.z !== centre.z);
-      if (moved || taken.apply > 0) {
-        const from = Number.isNaN(centre.x) ? next : centre;
-        field.maintain(
-          opts.renderer,
-          from,
-          next,
-          decayFactor(taken.apply, cfg.refill.depressionTauS),
-          decayFactor(taken.apply, cfg.refill.bermTauS),
-        );
-      }
-      centre.x = next.x;
-      centre.z = next.z;
-      if (cfg.autoTrail) {
-        // the way the orb went since the last frame as ONE swept brush: a trench with no steps in it, at any speed or fps
-        if (sweepStep(lastPrint, orb, MIN_SWEEP_M, JUMP_M, sweep)) {
-          headX = sweep.dirX;
-          headZ = sweep.dirZ;
-          stamp(orb.x, orb.z, sweep.dirX, sweep.dirZ, sweep.lenM);
-        }
-      } else {
-        lastPrint.x = Number.NaN;
-      }
-      if (cfg.walkerTracks) {
-        // farther than this from the orb a print would wrap round the window (see `field` in config/visual/snow.ts)
-        walkers.update(frameDelta, orb, cfg.field.windowM / 2 - cfg.field.hysteresisM);
-      } else {
-        walkers.reset();
-      }
+      if (basic) return;
+      upkeepField(frameDelta, orb);
+      printTrail(orb);
+      printWalkers(frameDelta, orb);
       brushesDrawn += field.flush(opts.renderer);
     },
     dispose: () => {
       walkers.reset();
-      setActiveSnowDepth(null);
-      splatMaterial.terrainUniforms.uSnowSplatMul.value = 1;
+      if (depthActive) setActiveSnowDepth(null);
+      opts.scene.remove(surface.mesh);
       surface.dispose();
+      material.depth.dispose();
       material.dispose();
       maps.dispose();
       field.dispose();

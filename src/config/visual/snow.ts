@@ -2,10 +2,29 @@
 
 export const snow = {
   /**
-   * Master switch. Off = the terrain's own snow colour only; no shell is drawn and no field pass runs. On at load, the snow
-   * is baked and its shader compiled behind the loading screen; switched on later (DEV) it does both on the next frame.
+   * Master switch. Off = no snow anywhere (the terrain has no snow of its own); no shell is drawn and no field pass runs. On
+   * at load, the snow is baked and its shader compiled behind the loading screen; switched on later (DEV) it does both on the
+   * next frame.
    */
   enabled: true as boolean,
+  /**
+   * Where snow lies, baked (DEV: re-bake on release). Heights are shares of the terrain height scale: the snow weight rises
+   * from `heightStart` to `heightEnd`, pulled lower by `mountainWeight` (a wider snow line), the height jittered by triangle
+   * noise (`amplitude` in height shares, `scale` per m). `aspect`: slopes facing the reference sun (elevation, azimuth in
+   * degrees) hold less snow (`strength`), shaded ones more (`shadeBoost`). The weather's snowfall starts at `heightStart` too.
+   */
+  line: {
+    heightStart: 0.4,
+    heightEnd: 0.6,
+    mountainWeight: 0.1,
+    noise: { amplitude: 0.135, scale: 0.025 },
+    aspect: {
+      strength: 0.75,
+      shadeBoost: 0.45,
+      referenceElevationDeg: 15,
+      referenceAzimuthDeg: 200,
+    },
+  },
   /** Snow thickness (m) where the snow weight is 1. Baked: change it and rebake (DEV panel). */
   thicknessM: 1.2,
   /** Snow albedo (linear-ish white with a cold tint); the lighting is the terrain's own. */
@@ -49,9 +68,9 @@ export const snow = {
   bake: { texelM: 2 },
   /**
    * Shell clipmap: `levels` rings of `cells` x `cells` cells, the finest `cellM` metres wide, each level twice the last
-   * (9 levels from 0.125 m reach the whole 2 km map). Built once (reload to change).
+   * (10 levels from 0.125 m reach 2048 m out: the whole map from anywhere on it). Built once (reload to change).
    */
-  shell: { levels: 9, cells: 64, cellM: 0.125 },
+  shell: { levels: 10, cells: 64, cellM: 0.125 },
   /**
    * Raises each clipmap level's surface by this many metres per metre of its cell size (live). The coarse levels (cells of 8 to
    * 32 m) lie flat between their lattice points while the terrain they cover is faceted, so they dip under it and the terrain

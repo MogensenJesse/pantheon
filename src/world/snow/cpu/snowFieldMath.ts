@@ -18,6 +18,9 @@ export function recentreAxis(
   return centre;
 }
 
+/** A texel whose world point moves farther than this (m) when the window re-centres is cleared (the GPU pass uses it too). */
+export const FIELD_MOVED_EPS_M = 0.01;
+
 /** The world point texel `t` (a world coordinate mod `windowM`) stands for when the window is centred on `c`; the GPU pass does the same. */
 export function windowWorld(t: number, c: number, windowM: number): number {
   const x = (t - c) / windowM + 0.5;
@@ -26,7 +29,7 @@ export function windowWorld(t: number, c: number, windowM: number): number {
 
 /** Whether texel `t` holds a different world point once the window moves from `from` to `to` (so it must be cleared). */
 export function texelEnters(t: number, from: number, to: number, windowM: number): boolean {
-  return Math.abs(windowWorld(t, from, windowM) - windowWorld(t, to, windowM)) > 0.01;
+  return Math.abs(windowWorld(t, from, windowM) - windowWorld(t, to, windowM)) > FIELD_MOVED_EPS_M;
 }
 
 /** Share kept after `seconds` with time constant `tauS` (a `tauS` of 0 or less = gone as soon as any time passes). */

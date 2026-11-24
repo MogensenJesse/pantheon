@@ -1,4 +1,4 @@
-// src/config/visual/terrain.ts — biome splat, snow, chisel facets
+// src/config/visual/terrain.ts — biome splat, chisel facets (snow is config/visual/snow.ts)
 
 function biomePalettes(
   noon: { sun: string; ground: string; shadow: string },
@@ -21,21 +21,8 @@ export const terrain = {
     mountain: { tileRepeat: 0.05 },
     path: { tileRepeat: 0.12 },
     meadow: { tileRepeat: 0.2 },
-    snow: { tileRepeat: 0.065 },
     rock: { tileRepeat: 0.07 },
     water: { tileRepeat: 0.05 },
-  },
-  snow: {
-    heightStart: 0.4,
-    heightEnd: 0.6,
-    mountainWeight: 0.1,
-    noise: { amplitude: 0.135, scale: 0.025 },
-    aspect: {
-      strength: 0.75,
-      shadeBoost: 0.45,
-      referenceElevationDeg: 15,
-      referenceAzimuthDeg: 200,
-    },
   },
   biomeBlendRadiusCells: 3,
   castShadow: true,
@@ -98,11 +85,6 @@ export const terrain = {
         ground: '#0A1E28',
         shadow: '#040C14',
       }),
-      snow: biomePalettes(
-        { sun: '#F8F6F0', ground: '#D0E0F0', shadow: '#6890B0' },
-        { sun: '#FFC8A0', ground: '#C89890', shadow: '#5A5888' },
-        { sun: '#485868', ground: '#303848', shadow: '#181C28' },
-      ),
       rock: biomePalettes(
         { sun: '#E0C8A0', ground: '#A89880', shadow: '#34445E' },
         { sun: '#C07050', ground: '#7A4838', shadow: '#2A2C48' },

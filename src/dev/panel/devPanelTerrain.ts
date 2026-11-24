@@ -20,7 +20,6 @@ interface TerrainRangeSpec extends RangeSpec {
 }
 
 const fixed = (digits: number) => (v: number) => v.toFixed(digits);
-const degrees = (v: number) => `${v.toFixed(0)}°`;
 
 function rangeSpec(
   id: string,
@@ -76,108 +75,6 @@ const STYLIZE_SPECS: TerrainRangeSpec[] = [
   ),
 ];
 
-const SNOW_SPECS: TerrainRangeSpec[] = [
-  rangeSpec(
-    'dev-tex-snow-start',
-    'Snow start',
-    [0.5, 1, 0.01],
-    shipped.snow.heightStart,
-    fixed(2),
-    () => terrain().snow.heightStart,
-    (v) => {
-      terrain().snow.heightStart = v;
-    },
-  ),
-  rangeSpec(
-    'dev-tex-snow-end',
-    'Snow end',
-    [0.5, 1, 0.01],
-    shipped.snow.heightEnd,
-    fixed(2),
-    () => terrain().snow.heightEnd,
-    (v) => {
-      terrain().snow.heightEnd = v;
-    },
-  ),
-  rangeSpec(
-    'dev-tex-snow-mtn',
-    'Snow spread',
-    [0, 1, 0.05],
-    shipped.snow.mountainWeight,
-    fixed(2),
-    () => terrain().snow.mountainWeight,
-    (v) => {
-      terrain().snow.mountainWeight = v;
-    },
-  ),
-  rangeSpec(
-    'dev-tex-snow-noise-amp',
-    'Noise amplitude',
-    [0, 0.2, 0.005],
-    shipped.snow.noise.amplitude,
-    fixed(3),
-    () => terrain().snow.noise.amplitude,
-    (v) => {
-      terrain().snow.noise.amplitude = v;
-    },
-  ),
-  rangeSpec(
-    'dev-tex-snow-noise-scale',
-    'Noise scale',
-    [0.002, 0.05, 0.001],
-    shipped.snow.noise.scale,
-    fixed(3),
-    () => terrain().snow.noise.scale,
-    (v) => {
-      terrain().snow.noise.scale = v;
-    },
-  ),
-  rangeSpec(
-    'dev-tex-snow-aspect-strength',
-    'Sun melt',
-    [0, 1, 0.05],
-    shipped.snow.aspect.strength,
-    fixed(2),
-    () => terrain().snow.aspect.strength,
-    (v) => {
-      terrain().snow.aspect.strength = v;
-    },
-  ),
-  rangeSpec(
-    'dev-tex-snow-aspect-shade',
-    'Shade boost',
-    [0, 0.5, 0.01],
-    shipped.snow.aspect.shadeBoost,
-    fixed(2),
-    () => terrain().snow.aspect.shadeBoost,
-    (v) => {
-      terrain().snow.aspect.shadeBoost = v;
-    },
-  ),
-  rangeSpec(
-    'dev-tex-snow-aspect-azimuth',
-    'Ref sun azimuth',
-    [0, 360, 1],
-    shipped.snow.aspect.referenceAzimuthDeg,
-    degrees,
-    () => terrain().snow.aspect.referenceAzimuthDeg,
-    (v) => {
-      terrain().snow.aspect.referenceAzimuthDeg = v;
-    },
-  ),
-  rangeSpec(
-    'dev-tex-snow-aspect-elev',
-    'Ref sun elev',
-    [5, 85, 1],
-    shipped.snow.aspect.referenceElevationDeg,
-    degrees,
-    () => terrain().snow.aspect.referenceElevationDeg,
-    (v) => {
-      terrain().snow.aspect.referenceElevationDeg = v;
-    },
-  ),
-];
-
 /** Per-biome tile repeat (world XZ UV scale of that atlas slot). */
 function tileRepeatSpec(biome: TerrainAtlasBiomeKey): TerrainRangeSpec {
   return rangeSpec(
@@ -220,8 +117,6 @@ export function initDevPanelTerrain(panel: HTMLDivElement): () => void {
       <div id="dev-terrain-chisel"></div>
       <div id="dev-terrain-stylize"></div>
       <div id="dev-terrain-biomes"></div>
-      <div id="dev-terrain-snow"></div>
-      <p class="dev-hint">Snow spread: 0 = height only; 1 = wider snowline + mountain-splat gate. Noise/aspect/slope shape the snowline; ref sun azimuth is fixed (not live day cycle).</p>
       <div class="dev-actions">
         <button type="button" id="dev-tex-reset">Reset terrain</button>
       </div>
@@ -246,18 +141,10 @@ export function initDevPanelTerrain(panel: HTMLDivElement): () => void {
   const biomesHost = hostOf('dev-terrain-biomes');
   if (biomesHost) {
     for (const biome of TERRAIN_ATLAS_BIOME_KEYS) {
-      if (biome === 'snow') continue;
       const specs = [tileRepeatSpec(biome)];
       mountAccordion(biomesHost, TERRAIN_BIOME_LABELS[biome], rowsHtml(specs), false);
       allSpecs.push(...specs);
     }
-  }
-
-  const snowHost = hostOf('dev-terrain-snow');
-  if (snowHost) {
-    const specs = [tileRepeatSpec('snow'), ...SNOW_SPECS];
-    mountAccordion(snowHost, 'Snow', rowsHtml(specs), false);
-    allSpecs.push(...specs);
   }
 
   const disposers = allSpecs.map((spec) =>

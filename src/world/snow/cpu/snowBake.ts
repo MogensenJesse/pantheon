@@ -1,13 +1,21 @@
 // src/world/snow/cpu/snowBake.ts — the static snow, baked once at load: hull height, snow depth and hull slope per texel
 //
-// CPU twin of the terrain splat's snow line (`computeSnowWeight` x `1 - slopeRockDerived`), except that the splat
-// reads the mountain biome weight per facet and this does not (it scales the line by at most `mountainWeight`, 10%).
-// The hull is the chisel (walkable Y, AGENTS height rule) smoothed over about 8 m, plus `thicknessM x weight`:
+// Where snow lies (`VISUAL.snow.line`): a height line jittered by triangle noise, less on slopes facing the reference sun,
+// none on steep faces (`1 - slopeRock`). This is the only implementation of the snow line (the terrain has no snow of its
+// own); the weather's snowfall starts at the same `heightStart`.
+// The hull is the chisel (walkable Y, AGENTS height rule) smoothed over about 4 m, plus `thicknessM x weight`:
 // soft drifts in hollows, bare chisel poking through on sharp convex ridges (depth 0 there, the shell drops out).
 // Pure: samplers come in as functions, so the node checks can bake a synthetic mountain.
+import { clamp01, smoothstepEdges } from '../../../core/math/scalar.ts';
 import { triNoise3D } from './snowNoise.ts';
 
-/** The terrain's snow tuning (`VISUAL.terrain.snow`); only the fields the bake reads. */
+/** Pixels of the shell where the snow is thinner than this (m) are dropped (the terrain shows); also the presence cut. */
+export const SHELL_MIN_DEPTH_M = 0.03;
+/** `mountainWeight` pulls the line's start and end down by these shares of itself (a wider snow line). */
+const MOUNTAIN_START_PAD = 0.12;
+const MOUNTAIN_END_PAD = 0.08;
+
+/** The snow line tuning (`VISUAL.snow.line`); only the fields the bake reads. */
 export interface SnowBakeTune {
   heightStart: number;
   heightEnd: number;
@@ -44,12 +52,29 @@ export interface SnowBake {
   slope: Float32Array;
 }
 
-const smoothstep = (e0: number, e1: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
-};
+/** Normalised height below which there is no snow at all, before the noise. */
+const lineStart = (tune: SnowBakeTune): number =>
+  tune.heightStart - tune.mountainWeight * MOUNTAIN_START_PAD;
 
-/** The splat's snow weight before the steep-face cancel: height line with noise, then the sun-aspect factor. */
+/** dY/dx and dY/dz of `field` at texel (i, j) by central differences (one-sided at the edges). */
+function centralSlope(
+  field: Float32Array,
+  size: number,
+  texelM: number,
+  i: number,
+  j: number,
+): [number, number] {
+  const il = Math.max(0, i - 1);
+  const ir = Math.min(size - 1, i + 1);
+  const jl = Math.max(0, j - 1);
+  const jr = Math.min(size - 1, j + 1);
+  return [
+    (field[j * size + ir] - field[j * size + il]) / ((ir - il) * texelM),
+    (field[jr * size + i] - field[jl * size + i]) / ((jr - jl) * texelM),
+  ];
+}
+
+/** The snow weight before the steep-face cancel: height line with noise, then the sun-aspect factor. */
 export function snowWeight(
   tune: SnowBakeTune,
   heightNorm: number,
@@ -58,18 +83,15 @@ export function snowWeight(
   normal: readonly [number, number, number],
   sunDir: readonly [number, number, number],
 ): number {
-  const { heightStart, heightEnd, mountainWeight, noise, aspect } = tune;
-  const startPad = mountainWeight * 0.12;
-  if (heightNorm + noise.amplitude < heightStart - startPad) return 0;
+  const { heightEnd, mountainWeight, noise, aspect } = tune;
+  const start = lineStart(tune);
+  if (heightNorm + noise.amplitude < start) return 0;
   const n = triNoise3D(wx * noise.scale, 0, wz * noise.scale);
   const heightEff = heightNorm + (n - 0.5) * 2 * noise.amplitude;
-  const line = smoothstep(heightStart - startPad, heightEnd - mountainWeight * 0.08, heightEff);
-  const exposure = Math.min(
-    1,
-    Math.max(0, normal[0] * sunDir[0] + normal[1] * sunDir[1] + normal[2] * sunDir[2]),
-  );
+  const line = smoothstepEdges(start, heightEnd - mountainWeight * MOUNTAIN_END_PAD, heightEff);
+  const exposure = clamp01(normal[0] * sunDir[0] + normal[1] * sunDir[1] + normal[2] * sunDir[2]);
   const aspectMul = (1 + aspect.shadeBoost) * (1 - exposure) + (1 - aspect.strength) * exposure;
-  return Math.min(1, Math.max(0, line * aspectMul));
+  return clamp01(line * aspectMul);
 }
 
 /** Separable [1 2 3 2 1] / 9 blur with clamped edges (about 4 m at 2 m texels). */
@@ -111,19 +133,14 @@ export function bakeSnow(src: SnowBakeSource): SnowBake {
 
   const hull = new Float32Array(n);
   const depth = new Float32Array(n);
-  const floor = tune.heightStart - tune.mountainWeight * 0.12;
+  const start = lineStart(tune);
   for (let j = 0; j < size; j++) {
-    const jl = Math.max(0, j - 1);
-    const jr = Math.min(size - 1, j + 1);
     for (let i = 0; i < size; i++) {
       const k = j * size + i;
       const y = chisel[k];
       hull[k] = y;
-      if (y / src.heightScale + tune.noise.amplitude < floor) continue;
-      const il = Math.max(0, i - 1);
-      const ir = Math.min(size - 1, i + 1);
-      const sx = (chisel[j * size + ir] - chisel[j * size + il]) / ((ir - il) * texelM);
-      const sz = (chisel[jr * size + i] - chisel[jl * size + i]) / ((jr - jl) * texelM);
+      if (y / src.heightScale + tune.noise.amplitude < start) continue;
+      const [sx, sz] = centralSlope(chisel, size, texelM, i, j);
       const len = Math.hypot(sx, 1, sz);
       const w =
         snowWeight(
@@ -137,7 +154,7 @@ export function bakeSnow(src: SnowBakeSource): SnowBake {
         (1 - src.slopeRock(1 / len));
       if (w <= 0) continue;
       // follow the smoothed ground only as far as there is snow: a continuous edge at the snow line
-      const rise = smoothstep(0, 0.25, w) * (smooth[k] - y) + src.thicknessM * w;
+      const rise = smoothstepEdges(0, 0.25, w) * (smooth[k] - y) + src.thicknessM * w;
       hull[k] = y + rise;
       depth[k] = rise > 0 ? rise : 0;
     }
@@ -145,16 +162,39 @@ export function bakeSnow(src: SnowBakeSource): SnowBake {
 
   const slope = new Float32Array(2 * n);
   for (let j = 0; j < size; j++) {
-    const jl = Math.max(0, j - 1);
-    const jr = Math.min(size - 1, j + 1);
     for (let i = 0; i < size; i++) {
       const k = j * size + i;
       if (depth[k] <= 0) continue;
-      const il = Math.max(0, i - 1);
-      const ir = Math.min(size - 1, i + 1);
-      slope[2 * k] = (hull[j * size + ir] - hull[j * size + il]) / ((ir - il) * texelM);
-      slope[2 * k + 1] = (hull[jr * size + i] - hull[jl * size + i]) / ((jr - jl) * texelM);
+      [slope[2 * k], slope[2 * k + 1]] = centralSlope(hull, size, texelM, i, j);
     }
   }
   return { size, texelM, hull, depth, slope };
+}
+
+/**
+ * Which blocks of `blockTexels` x `blockTexels` texels hold snow at least `minDepthM` deep, counting a texel one texel into
+ * its neighbours (the shell reads the depth bilinearly, so a deep texel shows up to one texel away): 1 or 0 per block,
+ * row-major, `ceil(size / blockTexels)` blocks a side. The shell sinks what has no snow near it under the terrain.
+ */
+export function snowPresenceBlocks(
+  depth: Float32Array,
+  size: number,
+  blockTexels: number,
+  minDepthM: number,
+): Uint8Array {
+  const blocks = Math.ceil(size / blockTexels);
+  const out = new Uint8Array(blocks * blocks);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      if (depth[j * size + i] < minDepthM) continue;
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          const bi = Math.floor((i + di) / blockTexels);
+          const bj = Math.floor((j + dj) / blockTexels);
+          if (bi >= 0 && bj >= 0 && bi < blocks && bj < blocks) out[bj * blocks + bi] = 1;
+        }
+      }
+    }
+  }
+  return out;
 }

@@ -19,11 +19,7 @@ export interface BiomeSplatDisplacementOutputs {
   vSurfaceWorldXZ: TslNode;
   /** Fragment-space facet face N with crease fillet — do not interpolate; indexed 8 m verts sit on corners. */
   chiseledWorldNormalAtWorldXZ: TslNode;
-  /** Knife face N (no fillet) — snow coverage so a facet is one weight. */
-  knifeWorldNormalAtWorldXZ: TslNode;
-  /** Triangle centroid XZ — snow height/noise sample point. */
-  chiseledFaceCentroidXZAtWorldXZ: TslNode;
-  /** Knife-chisel world Y — waterline / wetness / snow overlay must use this, not bilinear height. */
+  /** Knife-chisel world Y — waterline / wetness must use this, not bilinear height. */
   chiseledWorldYAtWorldXZ: TslNode;
   /** Smooth |∇h| from bilinear sculpt Y — shoreline width, not facet-face slope. */
   macroSlopeAtWorldXZ: TslNode;
@@ -41,13 +37,8 @@ export function buildBiomeSplatDisplacement(
   const vSurfaceWorldXZ: TslNode = varying(vec2());
 
   const macroHeight = createMacroHeightTsl(uniforms);
-  const {
-    chiseledWorldYAtWorldXZ,
-    chiseledWorldNormalAtWorldXZ,
-    knifeWorldNormalAtWorldXZ,
-    chiseledFaceCentroidXZAtWorldXZ,
-    macroSlopeAtWorldXZ,
-  } = macroHeight;
+  const { chiseledWorldYAtWorldXZ, chiseledWorldNormalAtWorldXZ, macroSlopeAtWorldXZ } =
+    macroHeight;
 
   /** Play path: CPU mesh already has macro Y in positionLocal — shader must not add it again. */
   const cpuBakedMacroPosition = Fn(() => {
@@ -65,8 +56,6 @@ export function buildBiomeSplatDisplacement(
     positionNode: vertexDisplacement ? displacedPosition() : cpuBakedMacroPosition(),
     vSurfaceWorldXZ,
     chiseledWorldNormalAtWorldXZ,
-    knifeWorldNormalAtWorldXZ,
-    chiseledFaceCentroidXZAtWorldXZ,
     chiseledWorldYAtWorldXZ,
     macroSlopeAtWorldXZ,
     macroHeight,

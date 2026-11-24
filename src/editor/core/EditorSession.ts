@@ -37,6 +37,7 @@ import {
   type MapTerrainContext,
   setTerrainBiomeDebugVisible,
 } from '../../world/MapTerrainBuilder';
+import { createSnowSystem } from '../../world/snow/snowSystem';
 import { createEditorPlaceMode } from '../place/EditorPlaceMode';
 import { createEntityHeightEditor } from '../place/entityHeight';
 import { bindActivePlaceOptionsModel, createPlaceOptionsModel } from '../place/placeOptions';
@@ -77,6 +78,9 @@ import { bindEditorViewport } from './EditorViewportFit';
 import { createEditorWorkspaceStore } from './EditorWorkspaceStore';
 import { createEditorAgxPresent } from './editorAgxPresent';
 import { applyEditorPreethamSky } from './editorPreethamSky';
+
+/** The snow re-bakes once height edits have paused this long (ms): a bake of the whole map takes a few hundred ms. */
+const SNOW_REBAKE_DELAY_MS = 400;
 
 export interface EditorSession {
   run: () => Promise<void>;
@@ -145,6 +149,17 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSession {
 
   const editorCam = initEditorCamera(canvas);
   const unbindViewport = bindEditorViewport(canvas, renderer, editorCam.camera);
+
+  // The game's snow, without tracks: it lies where the heights say, so every height write (sculpt, shape, map height,
+  // undo, map load) re-bakes it once the edits pause.
+  const snow = createSnowSystem({ scene, renderer, sun, terrain, basic: true });
+  let snowRebakeTimer = 0;
+  const applyHeightsToMesh = terrain.applyHeightsToMesh;
+  terrain.applyHeightsToMesh = (region) => {
+    applyHeightsToMesh(region);
+    window.clearTimeout(snowRebakeTimer);
+    snowRebakeTimer = window.setTimeout(snow.rebake, SNOW_REBAKE_DELAY_MS);
+  };
   setValleyFogEditorPreview(false);
 
   const editorPlayerLight = new PointLight(0xffffff, 0, 6);
@@ -663,6 +678,7 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSession {
       });
       applyCloudFieldVisibility();
       sky.update(sun, editorCam.camera, windTime);
+      snow.update(dt, editorCam.controls.target);
     },
   });
 
@@ -731,6 +747,8 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSession {
       input.dispose();
       editorCam.dispose();
       scene.remove(editorPlayerLight);
+      window.clearTimeout(snowRebakeTimer);
+      snow.dispose();
       disposeMapTerrain(terrain);
       textures.dispose();
       shell.dispose();

@@ -2,7 +2,6 @@
 
 import { VISUAL } from '../../config/visualTuning';
 import {
-  cloneSnowTune,
   cloneTerrainChiselTune,
   cloneTerrainStylizeTune,
 } from '../../world/terrain/config/terrainBiomeTuning';
@@ -34,7 +33,6 @@ function createGradeDevFromVisual(): PostFxGradeDevSettings {
 export const runtimeSettings: RuntimeSettings = {
   terrain: {
     biomes: structuredClone(VISUAL.terrain.biomes),
-    snow: cloneSnowTune(VISUAL.terrain.snow),
     stylize: cloneTerrainStylizeTune(VISUAL.terrain.stylize),
     chisel: cloneTerrainChiselTune(VISUAL.terrain.chisel),
     dirty: false,

@@ -5,7 +5,6 @@ import type { GrassRingAuthored } from '../../world/grass/config/grassFieldMetri
 import type {
   TerrainBiomeTuneMap,
   TerrainChiselTune,
-  TerrainSnowTune,
   TerrainStylizeTune,
 } from '../../world/terrain/config/terrainBiomeTuning';
 
@@ -72,7 +71,6 @@ export interface RenderDebugSettings {
 
 export interface TerrainDevSettings {
   biomes: TerrainBiomeTuneMap;
-  snow: TerrainSnowTune;
   stylize: TerrainStylizeTune;
   chisel: TerrainChiselTune;
   dirty: boolean;

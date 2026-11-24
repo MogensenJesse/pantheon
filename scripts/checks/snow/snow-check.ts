@@ -1,10 +1,13 @@
 // scripts/checks/snow/snow-check.ts — headless checks of the deep snow: the noise port, the bake on synthetic ground, the clipmap
 // Run: node --experimental-strip-types scripts/checks/snow/snow-check.ts
 import assert from 'node:assert/strict';
+import { smoothstepEdges } from '../../../src/core/math/scalar.ts';
 import {
   bakeSnow,
+  SHELL_MIN_DEPTH_M,
   type SnowBakeSource,
   type SnowBakeTune,
+  snowPresenceBlocks,
   snowWeight,
 } from '../../../src/world/snow/cpu/snowBake.ts';
 import { brushRects } from '../../../src/world/snow/cpu/snowBrushRects.ts';
@@ -34,6 +37,7 @@ import { sweepStep, walkStride } from '../../../src/world/snow/cpu/snowStride.ts
 import { check, finish } from '../lib/check.ts';
 
 const HEIGHT_SCALE = 350;
+/** Synthetic thickness for the bake checks (the shipped value lives in config/visual/snow.ts). */
 const THICKNESS = 0.8;
 // the shipped terrain snow tune (config/visual/terrain.ts)
 const TUNE: SnowBakeTune = {
@@ -43,13 +47,9 @@ const TUNE: SnowBakeTune = {
   noise: { amplitude: 0.135, scale: 0.025 },
   aspect: { strength: 0.75, shadeBoost: 0.45 },
 };
-// 15 degrees above the horizon, the splat's reference sun
+// 15 degrees above the horizon, the snow line's reference sun
 const SUN: [number, number, number] = [0, Math.sin(Math.PI / 12), Math.cos(Math.PI / 12)];
-const smooth = (e0: number, e1: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
-};
-const slopeRock = (ny: number) => 1 - smooth(0.63, 0.75, ny);
+const slopeRock = (ny: number) => 1 - smoothstepEdges(0.63, 0.75, ny);
 
 function source(chiselY: (x: number, z: number) => number, size = 256): SnowBakeSource {
   return {
@@ -132,7 +132,7 @@ await check(
   () => {
     const dome = (x: number, z: number) => {
       const r = Math.hypot(x, z);
-      return 315 * Math.max(0, 1 - r / 900) ** 1.2 + 120 * smooth(400, 408, x);
+      return 315 * Math.max(0, 1 - r / 900) ** 1.2 + 120 * smoothstepEdges(400, 408, x);
     };
     const bake = bakeSnow(source(dome));
     let snowy = 0;
@@ -165,7 +165,7 @@ await check(
 );
 
 await check('clipmap: triangle count, indices, and every point near the camera is drawn', () => {
-  const spec = { levels: 9, cells: 64, cellM: 0.125 };
+  const spec = { levels: 10, cells: 64, cellM: 0.125 };
   const arrays = buildClipmapArrays(spec);
   const hole = clipmapHoleHalf(spec.cells);
   const ring = spec.cells * spec.cells - (2 * hole) ** 2;
@@ -174,7 +174,7 @@ await check('clipmap: triangle count, indices, and every point near the camera i
   const verts = arrays.positions.length / 3;
   assert.equal(arrays.cell.length, verts);
   for (const i of arrays.indices) assert.ok(i < verts);
-  assert.equal(clipmapExtentM(spec), 1024);
+  assert.equal(clipmapExtentM(spec), 2048);
   // replay the shader's per-level snapping at random camera spots; a point is lost if no level takes it
   let seed = 12345;
   const rand = () => {
@@ -200,7 +200,7 @@ await check('clipmap: triangle count, indices, and every point near the camera i
 await check(
   'clipmap geomorph: where two levels overlap they draw the same surface, wherever the orb is',
   () => {
-    const spec = { levels: 9, cells: 64, cellM: 0.125 };
+    const spec = { levels: 10, cells: 64, cellM: 0.125 };
     // any ground will do, plus a lift that grows with the cell size like the shader's
     const height = (x: number, z: number, cell: number) =>
       3 * Math.sin(x * 0.37) + 2 * Math.cos(z * 0.21 + x * 0.05) + 0.15 * cell;
@@ -235,6 +235,27 @@ await check(
       }
     }
     assert.ok(overlaps > 2000, `only ${overlaps} overlapping points`);
+  },
+);
+
+await check(
+  'snow presence blocks: a deep texel marks its block and, one texel from an edge, the next one',
+  () => {
+    const size = 64;
+    const depth = new Float32Array(size * size);
+    const block = 16;
+    assert.ok(
+      snowPresenceBlocks(depth, size, block, SHELL_MIN_DEPTH_M).every((b) => b === 0),
+      'no snow, no block',
+    );
+    depth[20 * size + 20] = 0.5; // inside block (1, 1), away from its edges
+    depth[5 * size + 47] = 0.5; // block (2, 0), on its edge with block (3, 0)
+    depth[40 * size + 60] = 0.02; // too thin to count
+    const p = snowPresenceBlocks(depth, size, block, SHELL_MIN_DEPTH_M);
+    const marked = [...p.keys()]
+      .filter((k) => p[k] === 1)
+      .map((k) => `${k % 4},${Math.floor(k / 4)}`);
+    assert.deepEqual(marked.sort(), ['1,1', '2,0', '3,0']);
   },
 );
 

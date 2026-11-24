@@ -40,7 +40,7 @@ const GROUPS: ConfigGroup[] = [
     hint: 'Sparkles where the sun glances off ice crystals into the eye: they flash as the view moves. A speck flashes when its crystal faces halfway between the sun and the eye: about 1 minus Tightness of the specks at a time (closer to 1 = fewer). Crystal spread 1 = they face any way; lower = they lean with the surface and flash only at glancing angles. Strength 0 turns them off.',
     root: S.glints,
     rows: [
-      ['strength', 'Strength (sun brightness)', 0, 40, 0.5, 1],
+      ['strength', 'Strength (sun brightness)', 0, 200, 1, 0],
       ['cellM', 'Cell size (m)', 0.01, 0.3, 0.005, 3],
       ['spread', 'Crystal spread', 0, 1, 0.05, 2],
       ['tightness', 'Tightness', 0.95, 0.9999, 0.0001, 4],
@@ -59,6 +59,48 @@ const GROUPS: ConfigGroup[] = [
     hint: 'Baked into the hull: let go of the slider to re-bake.',
     open: true,
     rows: [['thicknessM', 'Thickness where the snow is full (m)', 0.1, 2, 0.05]],
+    commit: 'release',
+    onChange: () => {
+      snowProbe()?.rebake();
+    },
+  },
+  {
+    title: 'Snow line',
+    hint: 'Where snow lies, in shares of the terrain height: it starts at the first and is full by the second; spread pulls it lower. Baked: let go of a slider to re-bake. The weather turns rain to snow from the start height.',
+    root: S.line,
+    rows: [
+      ['heightStart', 'Starts at (height share)', 0.1, 0.9, 0.01, 2],
+      ['heightEnd', 'Full at (height share)', 0.1, 1, 0.01, 2],
+      ['mountainWeight', 'Spread', 0, 1, 0.05, 2],
+    ],
+    commit: 'release',
+    onChange: () => {
+      snowProbe()?.rebake();
+    },
+  },
+  {
+    title: 'Snow line noise',
+    hint: 'Jitters the snow line: amplitude in height shares, scale per metre.',
+    root: S.line.noise,
+    rows: [
+      ['amplitude', 'Amplitude', 0, 0.2, 0.005, 3],
+      ['scale', 'Scale (per m)', 0.002, 0.05, 0.001, 3],
+    ],
+    commit: 'release',
+    onChange: () => {
+      snowProbe()?.rebake();
+    },
+  },
+  {
+    title: 'Sunny and shaded slopes',
+    hint: 'Slopes facing the reference sun hold less snow, shaded ones more. The reference sun is fixed, not the live day.',
+    root: S.line.aspect,
+    rows: [
+      ['strength', 'Sun melt', 0, 1, 0.05, 2],
+      ['shadeBoost', 'Shade boost', 0, 0.5, 0.01, 2],
+      ['referenceAzimuthDeg', 'Reference sun azimuth (°)', 0, 360, 1, 0],
+      ['referenceElevationDeg', 'Reference sun elevation (°)', 5, 85, 1, 0],
+    ],
     commit: 'release',
     onChange: () => {
       snowProbe()?.rebake();

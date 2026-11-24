@@ -14,6 +14,7 @@ import type { BootRestore } from '../../save/bootSave';
 import type { SaveService } from '../../save/saveService';
 import type { SkillRuntime } from '../../skills/skillRuntime';
 import type { OverviewUi } from '../../ui/overview/overviewUi';
+import type { SnowSystem } from '../../world/snow/snowSystem';
 import type { VillageSystemContext } from '../../world/village/VillageSystem';
 import { forceRain } from '../../world/village/villageDevState';
 import type { Weather } from '../../world/weather/weather';
@@ -27,6 +28,7 @@ import { initQuestProbe } from './questProbe';
 import { initSaveProbe } from './saveProbe';
 import { initShadowProbes } from './shadowProbes';
 import { initSkillsProbe } from './skillsProbe';
+import { initSnowProbe } from './snowProbe';
 import { initVillageProbe } from './villageProbe';
 import { initWeatherProbe } from './weatherProbe';
 
@@ -50,6 +52,9 @@ export interface ProbeSources {
   /** Sheep, hens and birds. */
   animals: Animals;
   playerPosition: Vector3;
+  /** The camera anchor the orb rides on. */
+  cameraAnchor: Vector3;
+  snow: SnowSystem;
   getWorldY: (x: number, z: number) => number;
   getYaw: () => number;
 }
@@ -110,6 +115,7 @@ export function installProbes(src: ProbeSources): () => void {
       playerPosition: () => src.playerPosition,
     }),
     initSkillsProbe(src.skills, { getYaw: src.getYaw }),
+    initSnowProbe({ snow: src.snow, player: src.playerPosition, anchor: src.cameraAnchor }),
   ];
   disposers.push(
     initWeatherProbe({
