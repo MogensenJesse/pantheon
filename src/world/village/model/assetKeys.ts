@@ -47,6 +47,17 @@ export const FENCE_KEY = 'village_fence';
 export const STOCKPILE_KEY = 'village_stockpile';
 export const GRAVE_KEY = 'village_grave';
 export const STUMP_KEY = 'village_stump';
+/** Bundles a villager carries in their arms: real size, origin at the bundle's centre-bottom. */
+export const LOG_BUNDLE_KEY = 'village_log_bundle';
+export const WHEAT_SHEAF_KEY = 'village_wheat_sheaf';
+
+/**
+ * The woodcutters' camp (lumber outpost) by the trees outside the village, stages as for buildings (0 crew camp,
+ * 1 lean-to frame, 2 covered log store). A kit model only: not a building type, the planner does not place it.
+ */
+export function lumberCampKey(stage: VillageStage): string {
+  return `village_lumber_camp_s${stage}`;
+}
 
 /**
  * Kit convention (placeholder and GLB alike): metres, +Y up, origin at the footprint base

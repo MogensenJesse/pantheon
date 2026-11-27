@@ -39,6 +39,12 @@ const KIT: readonly { key: string; file: string; type?: VillageBuildingType; sin
     { key: 'village_stockpile', file: 'stockpile', single: true },
     // Sketchfab "Stylized tree stump" (CC-BY, credit in public/models/village-kit/license.txt), 0.4 m high.
     { key: 'village_stump', file: 'stump', single: true },
+    // Not drawn by the game yet (see lumberCampKey, LOG_BUNDLE_KEY, WHEAT_SHEAF_KEY in assetKeys.ts).
+    { key: 'village_lumber_camp_s0', file: 'lumber_camp_s0' },
+    { key: 'village_lumber_camp_s1', file: 'lumber_camp_s1' },
+    { key: 'village_lumber_camp_s2', file: 'lumber_camp_s2' },
+    { key: 'village_log_bundle', file: 'log_bundle', single: true },
+    { key: 'village_wheat_sheaf', file: 'wheat_sheaf', single: true },
   ];
 
 export interface VillageKit {
