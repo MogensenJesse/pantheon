@@ -60,6 +60,14 @@ export function lumberCampKey(stage: VillageStage): string {
 }
 
 /**
+ * The barracks: a palisaded training yard (weapon rack, straw dummy) before a turf-roofed hall, stages as for buildings
+ * (0 hall plinth and staked yard, 1 hall frame and half the palisade, 2 finished). A kit model only: not a building type.
+ */
+export function barracksKey(stage: VillageStage): string {
+  return `village_barracks_s${stage}`;
+}
+
+/**
  * Kit convention (placeholder and GLB alike): metres, +Y up, origin at the footprint base
  * centre with y = 0 at the floor, and the door on local +Z.
  */

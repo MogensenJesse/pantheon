@@ -128,6 +128,7 @@ export function buildVillagerGeometry(
     b.box(0, 1.4, -0.03, 0.46, 0.14, 0.46, P.timberDark);
     b.box(0, 1.1, -0.2, 0.42, 0.34, 0.06, P.timberDark);
   }
+  if (role === Role.Soldier) b.box(0, 1.4, -0.01, 0.45, 0.14, 0.44, P.stoneDark);
   if (role === Role.Fisherman) {
     b.box(0, 1.42, 0, 0.44, 0.1, 0.44, P.tunicBlue);
     b.box(0, 1.41, 0.2, 0.4, 0.03, 0.14, P.tunicBlue);
@@ -162,6 +163,9 @@ export function buildVillagerGeometry(
     } else if (role === Role.Woodcutter) {
       b.beam([hx, 0.55, 0.07], [hx, -0.05, 0.07], 0.05, P.timber);
       b.box(hx, -0.14, 0.14, 0.05, 0.2, 0.22, P.stoneDark);
+    } else if (role === Role.Soldier) {
+      b.beam([hx, 0.03, 0.05], [hx, 1.7, 0.05], 0.04, P.timber);
+      b.box(hx, 1.7, 0.05, 0.07, 0.22, 0.04, P.stoneDark);
     } else {
       b.beam([hx, 0.52, 0.06], [hx, -0.2, 1.2], 0.035, P.timberLight);
     }

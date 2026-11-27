@@ -1,4 +1,4 @@
-# assets-src/village/villager_build.py — the villager kit: 12 chunky Norse figures (6 roles x 2 sexes), one GLB
+# assets-src/village/villager_build.py — the villager kit: 14 chunky Norse figures (7 roles x 2 sexes), one GLB
 #
 # Run headless (writes the GLB, optional preview renders and a snapshot .blend):
 #   blender --background --factory-startup --python villager_build.py -- \
@@ -17,7 +17,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-ROLES = ('builder', 'priest', 'idler', 'farmer', 'woodcutter', 'fisherman')  # index = Role id (model/types.ts)
+ROLES = ('builder', 'priest', 'idler', 'farmer', 'woodcutter', 'fisherman', 'soldier')  # index = Role id (model/types.ts)
 SEXES = ('m', 'f')  # index = Sex id
 
 # Joint pivots in figure space: keep in sync with VILLAGER_RIG in villagerFigure.ts.
@@ -289,6 +289,33 @@ def cap(f, mat):
     box(f, (0, 1.425, -0.015), (0.47, 0.055, 0.46), mat, bev=0.015)
 
 
+def helmet(f):
+    """Steel cap with an iron brow band and a nose guard."""
+    box(f, (0, 1.5, -0.015), (0.47, 0.17, 0.46), 'steel', bev=0.06, top=0.65)
+    box(f, (0, 1.43, -0.015), (0.48, 0.05, 0.47), 'iron', bev=0.012)
+    box(f, (0, 1.34, 0.255), (0.05, 0.15, 0.02), 'iron')
+
+
+def shield(f, sex):
+    """Round shield on the left forearm (part ArmL, so it swings with the arm), its face forward and a little outward; the
+    board takes the tunic slot, the rim is iron, the boss steel. A leather grip joins it to the arm."""
+    sx0 = shoulder_x(sex)
+    f.tag('ArmL', (-sx0, SHOULDER_Y, 0))
+    x = -(sx0 + 0.01)
+    box(f, (x, 0.62, 0.15), (0.08, 0.14, 0.12), 'leather')
+    n = Vector((-math.sin(0.45), 0, math.cos(0.45)))
+    c = Vector((x - 0.07, 0.66, 0.195))
+    rot = Vector((0, 0, 1)).rotation_difference(n).to_matrix().to_4x4()
+    for r, h, mat, cap, segs, off in ((0.25, 0.035, 'iron', 'tunic', 12, 0.0), (0.065, 0.05, 'steel', None, 8, 0.03)):
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segs, radius1=r, radius2=r, depth=h)
+        for face in bm.faces:
+            face.normal_update()
+            face.tag = abs(face.normal.z) > 0.9
+        bmesh.ops.transform(bm, matrix=Matrix.Translation(c + n * off) @ rot, verts=bm.verts)
+        f.emit(bm, mat, cap)
+
+
 def straw_hat(f):
     cyl(f, (0, 1.45, 0), 0.4, 0.03, 'straw', n=10)
     cyl(f, (0, 1.545, 0), 0.215, 0.17, 'straw', n=10, r2=0.175)
@@ -378,6 +405,11 @@ def tool(f, role, sex):
         box(f, (hx, -0.04, -0.01), (0.04, 0.17, 0.16), 'steel', bot=1.0, botz=1.25)
     elif role == 'fisherman':
         beam(f, (hx, 0.52, 0.06), (hx, -0.2, 1.2), 0.035, 'wood')
+    elif role == 'soldier':
+        # Upright, point up, about 1.9 m: the rig swings it forward with the arm to thrust.
+        beam(f, (hx, 0.03, 0.05), (hx, 1.66, 0.05), 0.04, 'wood')
+        box(f, (hx, 1.67, 0.05), (0.05, 0.06, 0.05), 'iron')
+        box(f, (hx, 1.81, 0.05), (0.075, 0.22, 0.04), 'steel', top=0.08, bot=0.45)
 
 
 def staff(f, sex):
@@ -390,7 +422,7 @@ def staff(f, sex):
     beam(f, (hx + 0.02, 1.55, 0.05), (hx + 0.1, 1.72, 0.05), 0.035, 'staff')
 
 
-# ---------------------------------------------------------------- the twelve figures
+# ---------------------------------------------------------------- the figures
 
 
 def figure(role, sex):
@@ -501,6 +533,22 @@ def figure(role, sex):
             beanie(f, 'knit')
             beard(f)
         tool(f, role, sex)
+    elif role == 'soldier':
+        legs(f, wool if fem else 'trousers_brown', 'boots_red' if fem else 'boots_brown', None if fem else 'boot_cuff')
+        f.tag('Torso', torso)
+        tunic(f, hem=0.36)
+        box(f, (0, 0.77, 0), (0.53, 0.42, 0.35), 'leather', bev=0.035, top=0.92)  # sleeveless jerkin over the tunic
+        belt(f, 0.57, 0.55, 0.37, buckle=True)
+        arms(f, sex, 'tunic', 'leather')
+        head(f)
+        if fem:
+            braids(f, z=0.24)
+        else:
+            hair_under_hat(f)
+            beard(f)
+        helmet(f)
+        tool(f, role, sex)
+        shield(f, sex)
     elif role == 'priest':
         legs(f, wool, 'boots_brown')
         f.tag('Torso', torso)
@@ -574,7 +622,7 @@ SPACING = 1.3
 
 
 def make():
-    """Build all twelve figures in one row (role-major, man then woman) in collection `villagers`."""
+    """Build all fourteen figures in one row (role-major, man then woman) in collection `villagers`."""
     for name in ('Cube', 'Light', 'Camera'):  # factory-startup scene
         if name in bpy.data.objects:
             bpy.data.objects.remove(bpy.data.objects[name], do_unlink=True)
@@ -608,7 +656,7 @@ def export(coll, path):
 
 
 def preview(path, views=('front', 'back', 'side')):
-    """EEVEE renders of the row in two halves: front (as in the sheets), back, and a three-quarter view."""
+    """EEVEE renders of the row, six figures a picture: front (as in the sheets), back, and a three-quarter view."""
     sc = bpy.context.scene
     width = 6 * SPACING
     sun = bpy.data.objects.new('prev_sun', bpy.data.lights.new('prev_sun', 'SUN'))
@@ -639,7 +687,7 @@ def preview(path, views=('front', 'back', 'side')):
     sc.view_settings.view_transform = 'Standard'
     sc.render.resolution_x = 2400
     sc.render.resolution_y = 600
-    for half in (0, 1):
+    for half in range(math.ceil(len(ROLES) * len(SEXES) / 6)):
         target = Vector(((half * 6 + 2.5) * SPACING, 0, 0.9))
         for view in views:
             az = {'front': 0.0, 'back': 180.0, 'side': 35.0}[view]

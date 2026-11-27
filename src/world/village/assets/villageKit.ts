@@ -45,6 +45,10 @@ const KIT: readonly { key: string; file: string; type?: VillageBuildingType; sin
     { key: 'village_lumber_camp_s2', file: 'lumber_camp_s2' },
     { key: 'village_log_bundle', file: 'log_bundle', single: true },
     { key: 'village_wheat_sheaf', file: 'wheat_sheaf', single: true },
+    // Not drawn by the game yet (see barracksKey in assetKeys.ts).
+    { key: 'village_barracks_s0', file: 'barracks_s0' },
+    { key: 'village_barracks_s1', file: 'barracks_s1' },
+    { key: 'village_barracks_s2', file: 'barracks_s2' },
   ];
 
 export interface VillageKit {
