@@ -49,6 +49,10 @@ const KIT: readonly { key: string; file: string; type?: VillageBuildingType; sin
     { key: 'village_barracks_s0', file: 'barracks_s0' },
     { key: 'village_barracks_s1', file: 'barracks_s1' },
     { key: 'village_barracks_s2', file: 'barracks_s2' },
+    // Not drawn by the game yet (see wizardTowerKey in assetKeys.ts).
+    { key: 'village_wizard_tower_s0', file: 'wizard_tower_s0' },
+    { key: 'village_wizard_tower_s1', file: 'wizard_tower_s1' },
+    { key: 'village_wizard_tower_s2', file: 'wizard_tower_s2' },
   ];
 
 export interface VillageKit {

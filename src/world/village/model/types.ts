@@ -57,9 +57,11 @@ export const Role = {
   Fisherman: 5,
   /** Spear and shield (kit figure only: the village sim does not assign it yet). */
   Soldier: 6,
+  /** Robe, pointed hat and crystal staff (kit figure only: the village sim does not assign it yet). */
+  Wizard: 7,
 } as const;
 export type RoleId = (typeof Role)[keyof typeof Role];
-export const ROLE_COUNT = 7;
+export const ROLE_COUNT = 8;
 
 export const Sex = { Male: 0, Female: 1 } as const;
 export type SexId = (typeof Sex)[keyof typeof Sex];

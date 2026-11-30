@@ -10,7 +10,7 @@ import bmesh
 import bpy
 import numpy as np
 
-W, H = 1024, 2048
+W, H = 1024, 4096  # 2048 filled up with the age-2 strips; the age-1 and age-3 surfaces sit in the second half
 PAD = 16  # edge padding per strip: survives the mip chain, so far LODs do not bleed one strip into the next
 # name: strip height (px), metres per full texture width (U), metres per strip height (V; None = fit the face).
 # Strips with a V value are laid in bands of that height by the roofs; the rest stretch over the face they cover.
@@ -30,11 +30,15 @@ STRIP_SPECS = [
     ('horn', 48, 1.0, None),
     ('rope', 32, 1.2, None),
     ('shingle_alt', 128, 3.2, 0.4),  # second painted course pattern in the previously unused space
+    # The other ages (see age_build.py): woven wattle (age 1); pale ashlar and gilding (age 3).
+    ('wattle', 128, 3.0, None),
+    ('ashlar', 128, 4.0, 0.5),
+    ('gold', 32, 1.5, None),
 ]
 # Faces whose texture runs along their longest edge (boards, beams, trim) instead of being projected.
 LONG = ('plank', 'beam', 'trim', 'carve', 'horn', 'rope')
 # Same strip, but stretched over the face (far LODs, where bands would only cost triangles).
-FIT_ALIAS = {'shingle_far': 'shingle', 'stone_fit': 'stone'}
+FIT_ALIAS = {'shingle_far': 'shingle', 'stone_fit': 'stone', 'ashlar_fit': 'ashlar'}
 
 
 def noise(h, w, cx, cy, rng):
@@ -195,6 +199,36 @@ def soil(h, rng, base=(0.20, 0.14, 0.09)):
     return brown * (1 - k) + green * k
 
 
+def wattle(h, rng, rod=(0.46, 0.33, 0.19), stake=(0.30, 0.21, 0.13), clay=(0.58, 0.46, 0.33), rows=12, every=128):
+    """Withies woven over and under stakes (one course of the wall per strip height), daubed over with clay here and
+    there. Tiles in U."""
+    y, x = np.mgrid[0:h, 0:W]
+    rh = h / rows
+    row = (y // rh).astype(int)
+    v = (y % rh) / rh
+    phase = (x % every) / every
+    side = np.where(((x // every) + row) % 2 == 0, 1.0, -1.0)
+    depth = np.cos(np.pi * phase) * side  # > 0: the withy passes in front of the stake here
+    grain = pnoise(h, 4, 32, rng)
+    tones = 1 + (rng.random(rows + 1) - 0.5) * 0.3
+    lit = (0.5 + 0.55 * np.sin(np.pi * v)) * (0.85 + 0.2 * depth) * tones[row] * (0.85 + 0.3 * grain)
+    img = np.asarray(rod)[None, None, :] * lit[..., None]
+    img[(v < 0.07) | (v > 0.95)] *= 0.35  # the gaps between withies
+    post = (np.abs(phase - 0.5) > 0.42) & (depth < 0.2)  # the stake shows where the withies pass behind it
+    img[post] = np.asarray(stake) * (0.8 + 0.3 * grain[post, None])
+    mask = np.clip((pnoise(h, 128, 64, rng) - 0.58) * 7, 0, 1)[..., None]
+    daub = np.asarray(clay)[None, None, :] * (0.78 + 0.3 * pnoise(h, 16, 16, rng)[..., None] + 0.12 * grain[..., None])
+    return img * (1 - mask) + daub * mask
+
+
+def ashlar(h, rng, base=(0.72, 0.70, 0.64), rows=2):
+    """Pale dressed stone: the stone courses with soft joints and a little weathering."""
+    img = stones(h, rng, base, rows)
+    joint = np.all(np.abs(img - 0.16) < 0.02, axis=-1)
+    img[joint] = np.asarray(base) * 0.62
+    stain = np.clip(1 - np.abs(pnoise(h, 64, 32, rng) - 0.5) * 30, 0, 1)[..., None]
+    return img * (1 - 0.12 * stain)
+
 # Stand-ins painted with numpy: each keeps its pixel size and metres per width (see TEXTURES.md), so a hand-painted
 # strip can replace it unchanged.
 MAKERS = {
@@ -213,6 +247,9 @@ MAKERS = {
     'dark': dark,
     'horn': lambda h, rng: board(h, rng, (0.75, 0.73, 0.66), streak=True, bevel=0.3),
     'rope': lambda h, rng: board(h, rng, (0.62, 0.48, 0.30), streak=True, bevel=0.3),
+    'wattle': wattle,
+    'ashlar': ashlar,
+    'gold': lambda h, rng: board(h, rng, (0.86, 0.64, 0.22), streak=True, bevel=0.3),
 }
 
 

@@ -27,6 +27,11 @@ REGIONS = {
     'dark': (0.05, 0.04, 0.04),
     'horn': (0.75, 0.73, 0.66),
     'rope': (0.62, 0.48, 0.30),
+    # The other ages (age_build.py).
+    'wattle': (0.45, 0.33, 0.21),
+    'ashlar': (0.72, 0.70, 0.64),  # pale dressed stone
+    'ashlar_fit': (0.72, 0.70, 0.64),  # the ashlar strip stretched over a face
+    'gold': (0.86, 0.64, 0.22),
 }
 REGION_INDEX = {name: i for i, name in enumerate(REGIONS)}
 
@@ -827,20 +832,21 @@ def to_object(builder, name, collection, mats):
     return obj
 
 
-def rebuild(detail=0):
-    coll = bpy.data.collections.get('temple')
+def rebuild(detail=0, name='temple', build=None):
+    """Build the temple (or, with `build`, another age's temple; it sets CROWN too) as object `name` and `name`_glow."""
+    coll = bpy.data.collections.get(name)
     if coll:
         for obj in list(coll.objects):
             bpy.data.objects.remove(obj, do_unlink=True)
     else:
-        coll = bpy.data.collections.new('temple')
+        coll = bpy.data.collections.new(name)
         bpy.context.scene.collection.children.link(coll)
-    for stale in ('temple', 'temple_glow'):  # same-named objects elsewhere would push ours to 'temple.001'
+    for stale in (name, name + '_glow'):  # same-named objects elsewhere would push ours to 'temple.001'
         if stale in bpy.data.objects:
             bpy.data.objects.remove(bpy.data.objects[stale], do_unlink=True)
-    body, glow = build_temple(detail)
+    body, glow = (build or build_temple)(detail)
     mats = region_materials()
-    temple = to_object(body, 'temple', coll, mats)
+    temple = to_object(body, name, coll, mats)
     # Exported as glTF extras on the temple node (glTF axes: x, z = Blender x, -y), read by the game:
     # footprint (inside of the walls, m) for planning and the plinth, door centre, builder standing spots.
     temple['footprint'] = [2 * TERR, 2 * TERR]
@@ -870,7 +876,7 @@ def rebuild(detail=0):
     wl.new(wvc.outputs['Color'], wbsdf.inputs['Base Color'])
     wl.new(wvc.outputs['Color'], wbsdf.inputs['Emission Color'])
     wbsdf.inputs['Emission Strength'].default_value = 4.0
-    glow_obj = to_object(glow, 'temple_glow', coll, [glow_mat, warm_mat])
+    glow_obj = to_object(glow, name + '_glow', coll, [glow_mat, warm_mat])
     col = glow_obj.data.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
     tone = glow_obj.data.attributes.get('tone')
     for poly in glow_obj.data.polygons:
@@ -943,18 +949,19 @@ def export_one(name, objs, out_dir):
     )
 
 
-def make(out_dir, atlas, atlas_png):
-    """Build and export temple.gltf, temple_lod1.gltf, temple_lod2.gltf and temple_glow.gltf into out_dir.
-    `atlas` is the namespace of village_atlas.py. Then bake each with bake-play-props --no-lod."""
+def make(out_dir, atlas, atlas_png, name='temple', build=None):
+    """Build and export temple.gltf, temple_lod1.gltf, temple_lod2.gltf and temple_glow.gltf into out_dir (`name` and
+    `build` for another age's temple, see rebuild). `atlas` is the namespace of village_atlas.py. Then bake each with
+    bake-play-props --no-lod."""
     image, strips = atlas['paint_atlas'](atlas_png)
     counts = {}
-    for detail, name in ((2, 'temple_lod2'), (1, 'temple_lod1'), (0, 'temple')):
-        info = rebuild(detail)
-        temple = bpy.data.objects['temple']
+    for detail, suffix in ((2, '_lod2'), (1, '_lod1'), (0, '')):
+        info = rebuild(detail, name, build)
+        temple = bpy.data.objects[name]
         atlas['apply_atlas'](temple, image, strips)
-        export_one(name, [temple], out_dir)
-        counts[name] = info['tris']
-    export_one('temple_glow', [bpy.data.objects['temple_glow']], out_dir)
+        export_one(name + suffix, [temple], out_dir)
+        counts[name + suffix] = info['tris']
+    export_one(name + '_glow', [bpy.data.objects[name + '_glow']], out_dir)
     for m in list(bpy.data.meshes):
         if m.users == 0:
             bpy.data.meshes.remove(m)

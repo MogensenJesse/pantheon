@@ -77,11 +77,12 @@ function checkFigure(figure: BufferGeometry, role: RoleId): void {
   assert.equal(colorAttr?.itemSize, 4, 'colour alpha (slot) missing');
   const parts = new Set<number>();
   for (let i = 0; i < rigAttr!.count; i++) parts.add(rigAttr!.getW(i));
-  // Six body parts; the work roles also hold a tool (hidden unless they work), priests a staff.
-  const wantsTool = role !== Role.Priest && role !== Role.Idler;
+  // Six body parts; the work roles also hold a tool (hidden unless they work), priests and wizards a staff.
+  const staffed = role === Role.Priest || role === Role.Wizard;
+  const wantsTool = !staffed && role !== Role.Idler;
   const want = [0, 1, 2, 3, 4, 5];
   if (wantsTool) want.push(VillagerPart.Tool);
-  if (role === Role.Priest) want.push(VillagerPart.Staff);
+  if (staffed) want.push(VillagerPart.Staff);
   assert.equal([...parts].sort().join(','), want.join(','), 'rig parts');
   const slots = new Set<number>();
   for (let i = 0; i < colorAttr!.count; i++) slots.add(Math.round(colorAttr!.getW(i) * 3));

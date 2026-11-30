@@ -74,6 +74,9 @@ ROOF_T = 0.12
 TILE_ROW, TILE_LEN = 0.22, 0.34
 
 DETAIL = 0
+# Overrides for one build of another age (age_build.py sets them around the call): 'roof' replaces every roof kind,
+# 'tips' maps rake tips ({'x': 'dragon'}), 'rake' / 'horns' are the regions of the rake boards and the horns.
+STYLE = {}
 BUILDERS = {}  # kind -> build(detail, stage) -> (body, glow, ridge); set by village_extra_build.py
 KIND_META = {}  # kind -> function returning the glTF extras
 KIND_STAGES = {'well': (2,)}
@@ -282,6 +285,9 @@ ROOFS = {
                  dents=1 / 8, dent=(0.05, 0.1), wave=0.025),
     'thatch': dict(top='thatch', band=0.6, thick=0.22, step=0.07, edge='thatch', vm=0.625, rows=0.6, cols=0.8, lump=0.022,
                    dents=1 / 12, dent=(0.04, 0.07), wave=0.02),
+    # The Golden age (age_build.py sets it through STYLE): shingles in courses under a gilded ridge roll.
+    'shingle': dict(top='shingle', band=0.4, thick=0.16, step=0.05, edge='beam', vm=0.4, rows=0.4, cols=0.6, lump=0.01,
+                    dents=0, dent=(0.02, 0.04), wave=0.01, ridge='gold'),
 }
 _AUTO = object()  # roof_plane: make the plane's own shape
 
@@ -308,6 +314,7 @@ def roof_plane(b, r0, r1, e1, e0, kind, shape=_AUTO):
     banded_slab in temple_build.py). Thatch steps up a little at the foot of every course; the full detail adds straw
     ends or compact moss growing over the eave. In the full detail the surface follows a RoofShape (sagging slope, lumps,
     dents, uneven eave): `shape` None = flat, default = a shape of its own."""
+    kind = STYLE.get('roof', kind)
     cfg = ROOFS[kind]
     top, thick, edge = cfg['top'], cfg['thick'], cfg['edge']
     step = cfg['step'] if DETAIL == 0 else 0.0
@@ -338,7 +345,7 @@ def roof_plane(b, r0, r1, e1, e0, kind, shape=_AUTO):
                 t = (i + 0.5 + (b.rng.random() - 0.5) * 0.4) / m
                 p = e0.lerp(e1, t) + n * (off + lip(t))
                 blade(b, p, sl - n * 0.25, 0.15, 0.08 + b.rng.random() * 0.14, 'thatch')
-    else:  # compact moss fringe over the soil edge
+    elif kind == 'turf':  # compact moss fringe over the soil edge
         m = max(2, round(eave_len / 0.1))
         for i in range(m):
             t = (i + 0.5 + (b.rng.random() - 0.5) * 0.6) / m
@@ -351,7 +358,8 @@ def ridge_roll(b, p0, p1, kind, dip=0.0, sink=0.0):
     """Rounded cap over the ridge crease: a prism from p0 to p1 (on the ridge line, dipping by `dip` at mid-length) that sinks
     into both slopes (`sink` m deeper at its lower edges, for slopes that start steeper than flat)."""
     cfg = ROOFS[kind]
-    hw, h = (0.28, 0.12) if kind == 'turf' else (0.3, 0.24)
+    hw, h = {'turf': (0.28, 0.12), 'shingle': (0.2, 0.16)}.get(kind, (0.3, 0.24))
+    top = cfg.get('ridge', cfg['top'])
     p0, p1 = Vector(p0), Vector(p1)
     side = (p1 - p0).cross(UP).normalized()
     half = [(hw, -hw * PITCH - 0.03 - sink), (hw * 0.8, h * 0.5 - hw * 0.8 * PITCH * 0.5 - sink * 0.5), (hw * 0.4, h * 0.88)]
@@ -360,7 +368,7 @@ def ridge_roll(b, p0, p1, kind, dip=0.0, sink=0.0):
     rings = [[p0.lerp(p1, i / seg) + UP * (-dip * math.sin(math.pi * i / seg)) + side * x + UP * z for x, z in prof] for i in range(seg + 1)]
     for i in range(seg):
         for k in range(len(prof) - 1):
-            b.face([rings[i][k], rings[i + 1][k], rings[i + 1][k + 1], rings[i][k + 1]], cfg['top'])
+            b.face([rings[i][k], rings[i + 1][k], rings[i + 1][k + 1], rings[i][k + 1]], top)
         b.face([rings[i][-1], rings[i + 1][-1], rings[i + 1][0], rings[i][0]], cfg['edge'])
     b.face(list(reversed(rings[0])), cfg['edge'])
     b.face(rings[-1], cfg['edge'])
@@ -481,7 +489,7 @@ def rake_pair(b, origin, pp, out, half, ov, low, ridge, kind, w0=0.3, thick0=0.1
             mid = [(end[0] + dend[0] * we * 0.5 + nrm[0] * we * 0.2, end[1] + dend[1] * we * 0.5 + nrm[1] * we * 0.2),
                    (end[0] + dend[0] * we * 0.5 - nrm[0] * we * 0.2, end[1] + dend[1] * we * 0.5 - nrm[1] * we * 0.2)]
         outline = up + mid + dn[::-1]
-        b.extrude_profile(outline, origin + out * (0.03 * sd), pp, out, thick, 'beam')
+        b.extrude_profile(outline, origin + out * (0.03 * sd), pp, out, thick, STYLE.get('rake', 'beam'))
         if k == 'horn':
             ang = math.atan2(d[1], d[0]) + (math.pi / 2 - math.atan2(d[1], d[0])) * 0.25
             turn = -1 if d[0] < 0 else 1
@@ -491,7 +499,7 @@ def rake_pair(b, origin, pp, out, half, ov, low, ridge, kind, w0=0.3, thick0=0.1
                 radii.append(0.15 * (1 - i / 8) + 0.015)
                 ang += turn * math.radians(4 + 1.6 * i)
                 p = (p[0] + math.cos(ang) * 0.12, p[1] + math.sin(ang) * 0.12)
-            tube(b, path, radii, 'horn')
+            tube(b, path, radii, STYLE.get('horns', 'horn'))
 
 
 def gable_roof(b, centre, along, half, eave, s0, s1, ridge_beam=True, rakes=(True, True), ov_end=(OV_END, OV_END),
@@ -500,6 +508,8 @@ def gable_roof(b, centre, along, half, eave, s0, s1, ridge_beam=True, rakes=(Tru
     """Gable roof over a ridge line from s0 to s1 (m along `along` from `centre`): a blanket of `roof` ('turf' or 'thatch')
     on each side, a ridge roll, and at each kept end crossed rake boards ending in `tips` (see rake_pair).
     `fill` = (s position, sign) per end gets a gable wall. Returns the ridge height."""
+    roof = STYLE.get('roof', roof)
+    tips = STYLE.get('tips', {}).get(tips, tips)
     al = Vector((along[0], along[1], 0)).normalized()
     pp = Vector((-al.y, al.x, 0))
     c = Vector((centre[0], centre[1], 0))

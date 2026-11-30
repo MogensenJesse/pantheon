@@ -35,10 +35,11 @@ A building is built through stages, each its own mesh with the same footprint an
 | `village_well_s2` | finished only | 2.2 × 2.2 | 3.4 |
 | `village_lumber_camp_s0` `_s1` `_s2` | crew camp, lean-to frame, covered log store (open front) | 5 × 6 | 3.2 |
 | `village_barracks_s0` `_s1` `_s2` | hall plinth and staked yard, hall frame and half the palisade, palisaded yard before a turf-roofed hall (gate on the front) | 8 × 10 | 6.1 |
+| `village_wizard_tower_s0` `_s1` `_s2` | stone plinth and first course, half-built tower in scaffolding, round stone tower with a balcony, a banner and a flared spire crowned by a crystal | 6.3 × 6.3 | 17.8 |
 
 Stage 0 is a low foundation (≤ 0.5 m), stage 1 the timber frame with an open roof, stage 2 the finished building. `village_<type>_glow` (house, workshop, temple) is a separate set of flat quads just in front of the windows, coloured warm (vertex colour); the game draws it additively at night. Keep real window panes dark in the main mesh.
 
-Small pieces (single LOD, no stages): `village_fence` (2 m segment along local X: two round posts and two round rails; `fence.glb`) and `village_stockpile` (a pyramid of six logs, about 1.7 × 0.9 × 0.8 m; `stockpile.glb`). Both built by `village_extra_build.py` (`make_pieces`). Carried bundles (single LOD, real size, origin at the centre of the underside): `village_log_bundle` (four 0.8 m logs tied with two ropes; `log_bundle.glb`) and `village_wheat_sheaf` (a tied sheaf, 0.93 m; `wheat_sheaf.glb`). They and the lumber camp (`village_lumber_camp_s*`, the woodcutters' outpost by the trees, not a building type) are built by `lumber_camp_build.py` and not drawn by the game yet. So is the barracks (`village_barracks_s*`: a palisaded training yard with a gate, a weapon rack of spears and a straw dummy, before a turf-roofed hall with shields on its wall; not a building type), built by `barracks_build.py`, its hall a house plan (`SPECS['barracks']`). `assets-src/village/village_models.blend` stands every model in one row, textured with the stand-in atlas (`make_showcase` rebuilds it from the scripts; a snapshot, the game never reads it). `village_steps` is not used by the game. There are no crop meshes: wheat in the fields is grass (the grass data map's B channel marks the plot; see AGENTS.md).
+Small pieces (single LOD, no stages): `village_fence` (2 m segment along local X: two round posts and two round rails; `fence.glb`) and `village_stockpile` (a pyramid of six logs, about 1.7 × 0.9 × 0.8 m; `stockpile.glb`). Both built by `village_extra_build.py` (`make_pieces`). Carried bundles (single LOD, real size, origin at the centre of the underside): `village_log_bundle` (four 0.8 m logs tied with two ropes; `log_bundle.glb`) and `village_wheat_sheaf` (a tied sheaf, 0.93 m; `wheat_sheaf.glb`). They and the lumber camp (`village_lumber_camp_s*`, the woodcutters' outpost by the trees, not a building type) are built by `lumber_camp_build.py` and not drawn by the game yet. So is the barracks (`village_barracks_s*`: a palisaded training yard with a gate, a weapon rack of spears and a straw dummy, before a turf-roofed hall with shields on its wall; not a building type), built by `barracks_build.py`, its hall a house plan (`SPECS['barracks']`). So is the wizards' tower (`village_wizard_tower_s*`: a round stone tower on a plinth with an arched door, slit windows, a timber balcony and a banner under a flared shingle spire with a crystal; not a building type), built by `tower_build.py`. `assets-src/village/village_models.blend` stands every model in one row, textured with the stand-in atlas (`make_showcase` rebuilds it from the scripts; a snapshot, the game never reads it). `village_steps` is not used by the game. There are no crop meshes: wheat in the fields is grass (the grass data map's B channel marks the plot; see AGENTS.md).
 
 ## Triangle budgets (lod0 / lod1 / lod2)
 
@@ -55,13 +56,23 @@ About 60 buildings are drawn at once, with up to 200 villagers.
 
 ## Villager
 
-`villagers.glb` holds all fourteen figures (seven roles x two sexes), built by `assets-src/village/villager_build.py` from the user's style sheets (chunky Norse settlers, about 4 heads tall); the optional `--blend` argument saves a snapshot (none is kept in the repo). Rebuild:
+`villagers.glb` holds all sixteen figures (eight roles x two sexes), built by `assets-src/village/villager_build.py` from the user's style sheets (chunky Norse settlers, about 4 heads tall); the optional `--blend` argument saves a snapshot (none is kept in the repo). Rebuild:
 
 ```
 blender --background --factory-startup --python assets-src/village/villager_build.py -- --glb public/models/village-kit/villagers.glb [--preview <dir>] [--blend <path>]
 ```
 
-Segmented toy figures, **no armature**: the vertex shader swings rigid parts about their joints (idle, walk, hammer, pray, carry, chop, hoe, fish). Feet at y = 0, facing +Z, arms hanging. Each figure is a node `villager_<role>_<m|f>` (role = builder, priest, idler, farmer, woodcutter, fisherman, soldier) with one child per rig part; the child sits at its joint and carries extras `part` (`Torso`, `Head`, `ArmL`, `ArmR`, `LegL`, `LegR`, `Tool` for the work roles and the soldier, hanging from the hand and shown only while working (the soldier's spear stands upright, point up), `Staff` for priests, hidden while praying) and `pivot` (figure space). The pivots must match `VILLAGER_RIG` in `villagerFigure.ts`. Materials are flat colours, except the slots `villager_skin`, `villager_hair` and `villager_tunic`, which the game tints per villager. Back loads (basket, logs, net) belong to the torso, the soldier's round shield to `ArmL`. The game reads no UVs or textures from this file; the placeholders in `villagerFigure.ts` stand in for any figure the file lacks. `npm run check:village-kit` (kit check) verifies parts, slots, triangles and height of every figure.
+Segmented toy figures, **no armature**: the vertex shader swings rigid parts about their joints (idle, walk, hammer, pray, carry, chop, hoe, fish). Feet at y = 0, facing +Z, arms hanging. Each figure is a node `villager_<role>_<m|f>` (role = builder, priest, idler, farmer, woodcutter, fisherman, soldier, wizard) with one child per rig part; the child sits at its joint and carries extras `part` (`Torso`, `Head`, `ArmL`, `ArmR`, `LegL`, `LegR`, `Tool` for the work roles and the soldier, hanging from the hand and shown only while working (the soldier's spear stands upright, point up), `Staff` for priests and wizards (the wizard's with a crystal), hidden while praying) and `pivot` (figure space). The pivots must match `VILLAGER_RIG` in `villagerFigure.ts`. Materials are flat colours, except the slots `villager_skin`, `villager_hair` and `villager_tunic`, which the game tints per villager. Back loads (basket, logs, net) belong to the torso, the soldier's round shield to `ArmL`. The game reads no UVs or textures from this file; the placeholders in `villagerFigure.ts` stand in for any figure the file lacks. `npm run check:village-kit` (kit check) verifies parts, slots, triangles and height of every figure.
+
+## Ages
+
+Pantheon itself draws one age; the Hive theme's villages advance through three, and `assets-src/village/age_build.py` builds the kit for the other two (none of it is in `KIT` in `villageKit.ts`, so the game loads none of it):
+
+- **Age 1, the Founding age** (`<type>_a1_s<n>`): primitive Norse builds on the same footprints, doors and work spots: sunken pit houses under thatch (the big hall under sods), an open smithy, a wicker crib on stilts for the granary, a sweep well, a lean-to log camp, a pit hall behind a wattle-fenced yard for the barracks, a timber watchtower with the crystal for the wizards' tower.
+- **Age 3, the Golden age** (`<type>_a3_s<n>`): each age-2 builder run under `STYLE` in `house_build.py` (shingles under a gilded ridge, gilded bargeboards and horns, plain board ends turned dragon heads), its stone dressed pale (the `ashlar` strip), then shields, braziers and gilded vanes; the wizards' tower's spire gilded.
+- **Temples:** `temple_a1` (a timber hof in a ship setting of rune stones), `temple_a2` (a plainer stave hof, the Town age's in the theme) and `temple_a3` (`temple` gilded, with raven pillars and the well of Urd); each carries its own `crownY`.
+
+Their metadata is the age-2 type's (footprint, door, work slots); a pit house's or the smithy's `chimney` is where its smoke leaves. The atlas is 1024 x 4096 since: its second half holds `wattle`, `ashlar` and `gold`.
 
 ## Making and shipping an asset
 
@@ -78,6 +89,8 @@ Sources live in `assets-src/village/` (not shipped). Every model is generated by
    exec(open(root + "/village_extra_build.py").read(), hb)
    exec(open(root + "/lumber_camp_build.py").read(), hb)
    exec(open(root + "/barracks_build.py").read(), hb)
+   exec(open(root + "/tower_build.py").read(), hb)
+   exec(open(root + "/age_build.py").read(), hb)
    exec(open(root + "/village_atlas.py").read(), at)
    atlas = root + "/village_atlas.png"
    tb['make'](out, at, atlas)                                   # temple, 3 LODs + glow
@@ -86,6 +99,9 @@ Sources live in `assets-src/village/` (not shipped). Every model is generated by
    hb['make'](out, at, atlas, kinds=('lumber_camp',))           # lumber camp, every stage and LOD
    hb['make_pieces'](out, at, atlas, kinds=('log_bundle', 'wheat_sheaf'))  # carried bundles
    hb['make'](out, at, atlas, kinds=('barracks',))              # barracks, every stage and LOD
+   hb['make'](out, at, atlas, kinds=('wizard_tower',))          # wizards' tower, every stage and LOD
+   hb['make'](out, at, atlas, kinds=[k + a for a in ('_a1', '_a3') for k in hb['AGE_KINDS']])  # the other ages, see below
+   hb['make_temples'](out, at, atlas)                           # temple_a1, temple_a2, temple_a3
    hb['make_showcase'](root + "/village_models.blend", at, atlas)
    ```
    This builds the atlas from the painted strips (see `TEXTURES.md`), builds every model and writes `*.gltf` with PNG sidecars. `tb['preview'](path)` renders a flat-colour check image. `make_showcase` empties the scene and saves the .blend, so run it last.

@@ -1,6 +1,6 @@
 # Village textures
 
-One trim sheet serves every building (temple, three houses, workshop, granary, well, fence, stockpile): **`village_atlas.png`, 1024 × 2048 px, 15 horizontal strips.** Each strip is one surface type and spans the full width. The strips are painted PNGs in `textures/` (the v3 set: moss turf, straw thatch, fish-scale shingles, planks, stone, carved knotwork, ...); `paint_atlas` in `village_atlas.py` reads them, adds the 16 px gutters and falls back to a numpy stand-in for any missing file. `village_atlas.png` is that result, `texture_template.png` shows where each strip sits. The strip table in `village_atlas.py` (`STRIP_SPECS`) is the source for every number below.
+One trim sheet serves every building (temple, three houses, workshop, granary, well, fence, stockpile): **`village_atlas.png`, 1024 × 4096 px, 18 horizontal strips** (the last three, for the theme's other ages, in the second half; see `age_build.py`). Each strip is one surface type and spans the full width. The strips are painted PNGs in `textures/` (the v3 set: moss turf, straw thatch, fish-scale shingles, planks, stone, carved knotwork, ...); `paint_atlas` in `village_atlas.py` reads them, adds the 16 px gutters and falls back to a numpy stand-in for any missing file. `village_atlas.png` is that result, `texture_template.png` shows where each strip sits. The strip table in `village_atlas.py` (`STRIP_SPECS`) is the source for every number below.
 
 ## Rules
 
@@ -10,7 +10,7 @@ One trim sheet serves every building (temple, three houses, workshop, granary, w
 - Paint at 1×, 2× or 4× the px size (same aspect ratio), I downscale. Keep a strip's mid-tones mid: the AO and the sun do the contrast.
 - Strips marked *stacked* are laid in bands on roofs, one band = one strip height, so the top of the strip must continue into the bottom (turf) or end in a visible step (thatch, shingle).
 
-## The 15 strips
+## The 18 strips
 
 | Strip | px (w × h) | Covers | Tiling | Used on | Look |
 |---|---|---|---|---|---|
@@ -29,6 +29,9 @@ One trim sheet serves every building (temple, three houses, workshop, granary, w
 | `dark` | 1024 × 32 | 1.5 m across | left-right | door bands, hinges, flues, forge mouth | iron / charred black |
 | `horn` | 1024 × 48 | 1.0 m along the horn, 0.2 m across | left-right | bull horns on house B | ivory-grey horn, fine ridges |
 | `rope` | 1024 × 32 | 1.2 m along, 0.05 m across | left-right | well windlass | twisted rope |
+| `wattle` | 1024 × 128 | 3.0 m across, 0.5 m high = one course | left-right, stacked | age-1 gables, crib, fences, parapets | withies woven over and under stakes, clay daub in patches |
+| `ashlar` | 1024 × 128 | 4.0 m across, 0.5 m high = two rows | left-right, rows stack | age-3 plinths, chimneys, terraces (the `stone` faces repainted) | pale dressed stone, soft joints |
+| `gold` | 1024 × 32 | 1.5 m across | left-right | age-3 ridges, bargeboards, dragon heads, vanes, shields | gilding with a bevelled edge |
 
 ## What each model uses
 

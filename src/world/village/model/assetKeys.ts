@@ -68,6 +68,14 @@ export function barracksKey(stage: VillageStage): string {
 }
 
 /**
+ * The wizards' tower: a round stone tower with a balcony and a flared shingle spire crowned by a crystal, stages as for
+ * buildings (0 plinth and first course, 1 half-built in scaffolding, 2 finished). A kit model only: not a building type.
+ */
+export function wizardTowerKey(stage: VillageStage): string {
+  return `village_wizard_tower_s${stage}`;
+}
+
+/**
  * Kit convention (placeholder and GLB alike): metres, +Y up, origin at the footprint base
  * centre with y = 0 at the floor, and the door on local +Z.
  */

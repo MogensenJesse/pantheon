@@ -1,4 +1,4 @@
-# assets-src/village/villager_build.py — the villager kit: 14 chunky Norse figures (7 roles x 2 sexes), one GLB
+# assets-src/village/villager_build.py — the villager kit: 16 chunky Norse figures (8 roles x 2 sexes), one GLB
 #
 # Run headless (writes the GLB, optional preview renders and a snapshot .blend):
 #   blender --background --factory-startup --python villager_build.py -- \
@@ -17,7 +17,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-ROLES = ('builder', 'priest', 'idler', 'farmer', 'woodcutter', 'fisherman', 'soldier')  # index = Role id (model/types.ts)
+ROLES = ('builder', 'priest', 'idler', 'farmer', 'woodcutter', 'fisherman', 'soldier', 'wizard')  # index = Role id (model/types.ts)
 SEXES = ('m', 'f')  # index = Sex id
 
 # Joint pivots in figure space: keep in sync with VILLAGER_RIG in villagerFigure.ts.
@@ -78,6 +78,12 @@ PALETTE = {
     'wood': 0x8A6440,
     'iron': 0x5E6266,
     'steel': 0x9AA0A6,
+    'wizard_robe': 0x33407A,
+    'wizard_hat': 0x2A3263,
+    'wizard_trim': 0xC2A04A,
+    'star': 0xF0DC8A,
+    'crystal': 0x9EE4F0,
+    'beard_white': 0xE4DFD4,
 }
 
 
@@ -387,6 +393,52 @@ def mantle(f):
     box(f, (0, 0.5, -0.24), (0.58, 0.88, 0.05), 'cloak', bot=1.08)
 
 
+def wizard_robe(f):
+    """A long indigo robe to the ankles with a gold hem and sash, a star on the chest and a short hooded cape behind."""
+    box(f, (0, 0.53, 0), (0.6, 0.98, 0.45), 'wizard_robe', bev=0.04, top=0.8)
+    box(f, (0, 0.075, 0), (0.62, 0.06, 0.465), 'wizard_trim')
+    box(f, (0, 0.6, 0), (0.55, 0.07, 0.42), 'wizard_trim')
+    box(f, (0.13, 0.42, 0.218), (0.07, 0.24, 0.02), 'wizard_trim', bot=1.3)
+    box(f, (-0.1, 0.82, 0.205), (0.09, 0.09, 0.015), 'star', bev=0.01)
+    box(f, (0, 0.86, -0.18), (0.5, 0.3, 0.14), 'wizard_hat', bev=0.03, top=0.75)
+
+
+def wizard_hat(f):
+    """A wide brim and a tall pointed crown that bends back at the tip, a gold band; under 2 m on the figure."""
+    cyl(f, (0, 1.445, -0.01), 0.36, 0.035, 'wizard_hat', n=12)
+    cyl(f, (0, 1.59, -0.02), 0.21, 0.26, 'wizard_hat', n=10, r2=0.13)
+    cyl(f, (0, 1.485, -0.015), 0.215, 0.05, 'wizard_trim', n=10)
+    beam(f, (0, 1.71, -0.03), (0, 1.86, -0.09), 0.13, 'wizard_hat', bev=0.02)
+    beam(f, (0, 1.84, -0.085), (0, 1.95, -0.2), 0.07, 'wizard_hat', bev=0.012)
+
+
+def wizard_beard(f):
+    """A long white beard, narrowing to its end."""
+    box(f, (0, 1.12, 0.17), (0.4, 0.15, 0.1), 'beard_white', bev=0.03)
+    for sx in (-1, 1):
+        box(f, (sx * 0.2, 1.22, 0.07), (0.045, 0.2, 0.24), 'beard_white')
+    box(f, (0, 0.93, 0.2), (0.32, 0.3, 0.1), 'beard_white', bev=0.03, bot=0.45)
+
+
+def wizard_staff(f, sex):
+    """A gnarled staff, always in hand (the Staff part), with a pale crystal in a gold collar at the top."""
+    sx0 = shoulder_x(sex)
+    hx = sx0 + 0.02
+    f.tag('Staff', (sx0, SHOULDER_Y, 0))
+    beam(f, (hx, 0.03, 0.05), (hx + 0.015, 1.5, 0.06), 0.05, 'staff')
+    beam(f, (hx + 0.015, 1.5, 0.06), (hx - 0.02, 1.64, 0.06), 0.045, 'staff')
+    cyl(f, (hx - 0.01, 1.64, 0.06), 0.05, 0.05, 'wizard_trim', n=8)
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=True, segments=4, radius1=0.065, radius2=0.0, depth=0.16)
+    bmesh.ops.translate(bm, vec=Vector((0, 0, 0.08)), verts=bm.verts)
+    top = bmesh.new()
+    bmesh.ops.create_cone(top, cap_ends=True, cap_tris=True, segments=4, radius1=0.065, radius2=0.0, depth=0.1)
+    bmesh.ops.transform(top, matrix=Matrix.Rotation(math.pi, 4, 'X') @ Matrix.Translation((0, 0, 0.05)), verts=top.verts)
+    for bmx in (bm, top):
+        bmesh.ops.transform(bmx, matrix=Matrix.Translation((hx - 0.01, 1.745, 0.06)) @ Matrix.Rotation(-math.pi / 2, 4, 'X'), verts=bmx.verts)
+        f.emit(bmx, 'crystal')
+
+
 def tool(f, role, sex):
     """Work tool hanging from the hand in the rest pose (the game hides it unless working)."""
     sx0 = shoulder_x(sex)
@@ -549,6 +601,19 @@ def figure(role, sex):
         helmet(f)
         tool(f, role, sex)
         shield(f, sex)
+    elif role == 'wizard':
+        legs(f, 'wizard_robe', 'boots_brown')
+        f.tag('Torso', torso)
+        wizard_robe(f)
+        arms(f, sex, 'wizard_robe', 'wizard_robe', cuff='wizard_trim')
+        head(f)
+        if fem:
+            hair_long(f)
+        else:
+            hair_under_hat(f)
+            wizard_beard(f)
+        wizard_hat(f)
+        wizard_staff(f, sex)
     elif role == 'priest':
         legs(f, wool, 'boots_brown')
         f.tag('Torso', torso)

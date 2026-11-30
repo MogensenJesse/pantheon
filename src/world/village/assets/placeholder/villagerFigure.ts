@@ -66,7 +66,7 @@ const EYE: Rgb = P.tar;
 const TUNIC: Rgb = [1, 1, 1];
 
 /** Roles that show a work tool (the shader hides it unless the villager is working). */
-const hasTool = (role: RoleId) => role !== Role.Priest && role !== Role.Idler;
+const hasTool = (role: RoleId) => role !== Role.Priest && role !== Role.Idler && role !== Role.Wizard;
 
 /**
  * One figure per role and sex, about 250 triangles each; every rigid part is tagged for the vertex
@@ -82,8 +82,10 @@ export function buildVillagerGeometry(
   const { hip, neck, hipL, hipR } = VILLAGER_RIG;
   const sx0 = shoulderX(sex);
   const bodyW = female ? 0.44 : 0.5;
-  const priest = role === Role.Priest;
-  const hatted = role !== Role.Idler && !priest;
+  const wizard = role === Role.Wizard;
+  /** Robed, with a staff: the priest and the wizard. */
+  const priest = role === Role.Priest || wizard;
+  const hatted = role !== Role.Idler && role !== Role.Priest;
   const bearded = !female && (role === Role.Farmer || role === Role.Woodcutter || priest);
 
   for (const [part, joint, sx] of [
@@ -118,7 +120,13 @@ export function buildVillagerGeometry(
     if (hatted) b.box(0, 1.34, -0.01, 0.43, 0.08, 0.42, HAIR);
   }
   if (bearded) b.box(0, 0.98, 0.17, 0.3, 0.22, 0.07, HAIR);
-  if (priest) b.box(0, 1.1, -0.2, 0.44, 0.34, 0.1, P.slate);
+  if (priest && !wizard) b.box(0, 1.1, -0.2, 0.44, 0.34, 0.1, P.slate);
+  if (wizard) {
+    // A wide brim and a tall pointed crown.
+    b.box(0, 1.41, -0.01, 0.62, 0.04, 0.62, P.tunicBlue);
+    b.box(0, 1.6, -0.02, 0.32, 0.36, 0.32, P.tunicBlue);
+    b.box(0, 1.84, -0.05, 0.14, 0.14, 0.14, P.tunicBlue);
+  }
   if (role === Role.Builder) b.box(0, 1.42, -0.01, 0.44, 0.09, 0.43, P.timber);
   if (role === Role.Farmer) {
     b.box(0, 1.44, 0, 0.64, 0.04, 0.64, P.thatch);
