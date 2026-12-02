@@ -649,6 +649,85 @@ def watchtower_meta():
     return meta
 
 
+WS1 = dict(r_out=1.45, r_in=0.7, lift=0.14, stack=2.0, lean=0.03, size=0.3, cap_ov=0.32, apex=3.75, pole=0.55)
+
+
+def wood_ring(b, z0, top, r_out, r_in, size, lean):
+    """Split wood stacked in a round, each piece laid from r_in out to about r_out with its cut end out, pointing up and
+    down in turn, each course turned half a piece on the one under it and drawn in by `lean`, the top course ragged. The
+    mid detail lays bigger pieces, the far one a drum."""
+    if DETAIL == 2:
+        cyl(b, 0.0, 0.0, z0, r_out, top - z0, 8, 'plank', top='trim', taper=1.0 - lean * (top - z0) / (size * 0.6) / r_out)
+        return
+    size *= 1.0 if DETAIL == 0 else 1.5
+    rho = size * 0.75
+    count = max(8, round(math.tau * r_out / (size * 0.62)))
+    z, k = z0 + rho * 0.45, 0
+    while z + rho * 0.45 <= top:
+        last = z + rho * 1.2 > top
+        ro = r_out - lean * k
+        for i in range(count):
+            if last and b.rng.random() < 0.4:
+                continue
+            th = math.tau * (i + 0.5 * (k % 2)) / count + (b.rng.random() - 0.5) * 0.04
+            d = Vector((math.cos(th), math.sin(th), 0.0))
+            a = (-math.pi / 2 if (i + k) % 2 else math.pi / 2) + (b.rng.random() - 0.5) * 0.4  # the bark side up or down
+            pts = [(0.0, 0.0)] + [(rho * math.cos(a + s * 0.82), rho * math.sin(a + s * 0.82)) for s in (-1, 0, 1)]
+            cu, cv = sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4
+            out = ro + (b.rng.random() - 0.5) * 0.08
+            log_on(b, d * r_in + Z * z, d * out + Z * z, 0, 0, region='plank', bow=0.0, section=[(p[0] - cu, p[1] - cv) for p in pts])
+        z += rho * 0.78
+        k += 1
+    if DETAIL < 2:  # the heart: pieces stood on end, their tops seen
+        oface(b, [Vector((r_in * math.cos(math.tau * i / 10), r_in * math.sin(math.tau * i / 10), z - rho * 0.3)) for i in range(10)], 'trim', Z, tone=0.8)
+
+
+def build_woodshed(detail=0, stage=2):
+    """The Founding age's woodstore: split wood stacked in a round to drying height on a ring of flat stones, round a pole
+    whose forked top carries a cone of thatch against the rain; a basket of kindling and the axe's split pieces beside."""
+    global DETAIL
+    DETAIL = detail
+    T = WS1
+    b, g = HB(77), HB(5)
+    n = seg(11, 9, 7)
+    for i in range(n):  # flat stones under the stack, to keep it off the wet ground
+        a = math.tau * (i + 0.3) / n
+        rr = (T['r_out'] + T['r_in']) / 2 + 0.1
+        cyl(b, rr * math.cos(a), rr * math.sin(a), 0.0, 0.34 * b.jitter(0.15), T['lift'] * b.jitter(0.2), 6, 'stone_fit', taper=0.85)
+    pole_top = T['apex'] + T['pole']
+    if stage == 0:  # the stones laid, the pole up, logs waiting to be split
+        b.beam((0, 0, 0), (0, 0, 1.6), 0.18, 0.18, 'beam')
+        log_rows(b, 0.0, -T['r_out'] - 0.9, 2.6, 0.13, (4, 3, 2), 0.02, 0.3)
+        return b, g, 1.6
+    top = T['stack'] if stage == 2 else T['stack'] * 0.5
+    b.beam((0, 0, 0), (0, 0, pole_top if stage == 2 else top + 0.9), 0.18, 0.18, 'beam')
+    wood_ring(b, T['lift'], top, T['r_out'], T['r_in'], T['size'], T['lean'])
+    if stage == 1:
+        log_rows(b, 0.0, -T['r_out'] - 1.0, 2.6, 0.13, (3, 2), 0.02, 0.3)
+        return b, g, top + 0.9
+    # The cap: thatch in a cone from a little over the stack's rim up the pole, the pole's fork above it.
+    rc, ze = T['r_out'] + T['cap_ov'], top + 0.12
+    apex = Vector((0, 0, T['apex']))
+    rim = [Vector((rc * math.cos(math.tau * i / n), rc * math.sin(math.tau * i / n), ze)) for i in range(n)]
+    for i in range(n):
+        lo0, lo1 = rim[i], rim[(i + 1) % n]
+        out = Vector((((lo0 + lo1) / 2).x, ((lo0 + lo1) / 2).y, 0)).normalized()
+        want = out * (apex.z - ze) + Z * rc
+        courses(b, lo0, lo1, apex, apex, want, 'thatch', 0.625 if DETAIL < 2 else None, thick=0.2, edge='thatch')
+        if DETAIL < 2:  # a plain cone under the courses: each side's lip lifts off its own slope, so the seams would gape
+            oface(b, [lo0 - Z * 0.03, lo1 - Z * 0.03, apex - Z * 0.03], 'thatch', want)
+    cyl(b, 0.0, 0.0, apex.z - 0.32, 0.2, 0.34, 6, 'rope', top='thatch')  # the thatch bound round the pole
+    if DETAIL == 0:
+        for s in (-1, 1):
+            b.beam((0, 0, pole_top - 0.3), (s * 0.2, 0, pole_top + 0.08), 0.09, 0.09, 'beam')
+    if DETAIL < 2:  # the kindling basket, split pieces left lying
+        cyl(b, -T['r_out'] - 0.45, -0.9, 0.0, 0.3, 0.46, 8, 'wattle', top='plank')
+        for dx, dy, a in ((0.5, -T['r_out'] - 0.45, 0.4), (0.85, -T['r_out'] - 0.3, 1.3), (1.05, -T['r_out'] - 0.65, 2.5)):
+            c, s = 0.2 * math.cos(a), 0.2 * math.sin(a)
+            b.beam((dx - c, dy - s, 0.05), (dx + c, dy + s, 0.05), 0.1, 0.08, 'plank')
+    return b, g, pole_top
+
+
 # ---------------------------------------------------------------- age 3: today's buildings, risen to the Golden age
 # Each kind's age-2 builder itself, run under GILD (turf and thatch turned to shingles under a gilded ridge, gilded
 # bargeboards and horns, the plain board ends now dragon heads; see STYLE in house_build.py), its stone then dressed
@@ -760,6 +839,17 @@ def workshop_extras(b, g, ridge):
 
 def granary_extras(b, g, ridge):
     vane(b, (0.0, GR_H + 0.25, ridge + 0.12), 0.8)
+
+
+def woodstore_extras(b, g, ridge):
+    """Shields either side of the door and along the left wall (the wood is stacked along the right), braziers at the foot
+    of the ramp, a vane."""
+    door = (WSD_X - WSD_DOOR[0] - 0.14, WSD_X + WSD_DOOR[0] + 0.14)
+    shields_on(b, (-WSD_X, -WSD_Y), (WSD_X, -WSD_Y), (0, -1), [door], z=WSD_FEET + 1.2, r=0.3)
+    shields_on(b, (-WSD_X, WSD_Y), (-WSD_X, -WSD_Y), (-1, 0), z=WSD_FEET + 0.95, start=1)  # under the low eave
+    for sx in (-1, 1):
+        brazier(b, g, sx * 0.95, -WSD_Y - 1.6)
+    vane(b, (0.0, -0.3, ridge), 0.95)  # mid-ridge: at either end the gilded dragons would hide it
 
 
 def gild_spire(b):
@@ -1028,11 +1118,12 @@ AGE1 = {  # kind: (builder, metadata)
     'lumber_camp': (build_log_camp, KIND_META['lumber_camp']),
     'barracks': (build_yard, yard_meta),
     'wizard_tower': (build_watchtower, watchtower_meta),
+    'woodstore': (build_woodshed, KIND_META['woodstore']),
 }
 AGE3 = {  # kind: (stage-2 extras, a step for every build)
     'house_a': (house_extras, None), 'house_b': (house_extras, None), 'house_c': (house_extras, None),
     'workshop': (workshop_extras, None), 'granary': (granary_extras, None), 'well': (None, None), 'lumber_camp': (None, None),
-    'barracks': (barracks_extras, None), 'wizard_tower': (None, gild_spire),
+    'barracks': (barracks_extras, None), 'wizard_tower': (None, gild_spire), 'woodstore': (woodstore_extras, None),
 }
 AGE_KINDS = tuple(AGE1)
 for _kind, (_build, _meta) in AGE1.items():
